@@ -1,0 +1,4 @@
+Date,Source or tool,Kind,Vertical,Area,Run by,Records reviewed,New accounts added,Contacts found,Emails found,Emails verified OK,Cost (CAD),Notes
+2026-12-01,maps_and_websites.py,Script (free),V1 STR/MTR managers,Downtown Toronto,Claude,120,18,0,14,0,0,Invented sample row
+2026-12-02,decision_makers.py,Script (free),V2 Residential rental PMs,North York,Piyush,40,0,22,15,0,0,Invented sample row
+2026-12-03,Hunter,Paid enrichment tool,V3 Condo management,Lake Simcoe,Kiran,10,0,6,6,5,0,Invented sample row
