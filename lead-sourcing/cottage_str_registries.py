@@ -7,9 +7,11 @@ What it does, in plain words:
   then:
     1. counts licensed rentals per town (where the work is), and
     2. groups rentals by the listed responsible person / property manager.
-       Anyone listed on 3 or more licences is treated as a MANAGER lead.
-  Private owners with 1 or 2 rentals are NOT saved at all: their names, phones and
-  emails are dropped. We never contact individual owners from this data.
+       Anyone listed on 3 or more licences is a MANAGER lead; 1 or 2 licences is an OWNER-HOST lead
+       (Piyush, 2026-12-16: owner-hosts still need turnover cleans, so they get texts too).
+       Use --min-properties 3 to keep managers only.
+  Each text says the number came from the town's short-term rental list. Only the published phone and
+  name are kept; emails in the registry are not saved.
 
 Towns covered (Current Targeting Decisions v1 cottage areas):
   Blue Mountains/Collingwood: Town of the Blue Mountains, Town of Collingwood
@@ -18,9 +20,9 @@ Towns covered (Current Targeting Decisions v1 cottage areas):
 
 Outputs:
   cottage_str_counts_<date>.csv     licences per town and status
-  cottage_str_managers_<date>.csv   managers with 3+ licences, by town, with the
+  cottage_str_managers_<date>.csv   responsible people by town with Segment (Manager / Owner-host), phone and the
                                     licence numbers as proof (Source URL = the town's map)
-Run:  python3 cottage_str_registries.py   (add --min-properties 2 to widen)
+Run:  python3 cottage_str_registries.py   (add --min-properties 3 for managers only)
 """
 import argparse, json, re, time, urllib.parse, urllib.request
 from collections import defaultdict
@@ -88,7 +90,7 @@ def digits(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--min-properties", type=int, default=3)
+    ap.add_argument("--min-properties", type=int, default=1)
     ap.add_argument("--include-expired", action="store_true")
     ap.add_argument("--outdir", default=".")
     a = ap.parse_args()
@@ -125,24 +127,24 @@ def main():
         n = 0
         for key, rs in groups.items():
             if len(rs) < a.min_properties:
-                continue  # private owners: dropped, never saved
+                continue  # below the --min-properties cut: dropped, never saved
             names = pd.Series([(r.get(L["contact"]) or "").strip() for r in rs]).value_counts()
             name = names.index[0]
             managers.append({
                 "Account name": name.title() if name.isupper() else name, "Town": L["town"], "Area": L["area"],
-                "Licences": len(rs), "Phone": digits(rs[0].get(L["phone"])) if L["phone"] else "",
+                "Licences": len(rs), "Segment": "Manager" if len(rs) >= 3 else "Owner-host", "Phone": digits(rs[0].get(L["phone"])) if L["phone"] else "",
                 "Looks like a company": bool(COMPANY_WORDS.search(name)),
                 "Licence numbers": "; ".join(str(r.get(L["licence"])) for r in rs[:15]),
                 "Vertical": "V1 STR/MTR managers", "Source": f"{L['town']} short-term rental licence registry (public map)",
                 "Source URL": L["map"], "Captured on": today})
             n += 1
-        print(f", {n} managers with {a.min_properties}+ licences")
+        print(f", {n} people with {a.min_properties}+ licences")
     pd.DataFrame(counts).to_csv(f"{a.outdir}/cottage_str_counts_{today}.csv", index=False)
     m = pd.DataFrame(managers)
     if len(m):
         m = m.sort_values(["Looks like a company", "Licences"], ascending=False)
     m.to_csv(f"{a.outdir}/cottage_str_managers_{today}.csv", index=False)
-    print(f"Saved {len(m)} managers to cottage_str_managers_{today}.csv")
+    print(f"Saved {len(m)} people to cottage_str_managers_{today}.csv")
 
 
 if __name__ == "__main__":
