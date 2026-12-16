@@ -38,6 +38,12 @@ Live settings (2026-12-16) differ from the starting values in a few places, on p
 Test mode = No, Ramp start per day = 12, Ramp increase per day = 0, Follow-up reserve = 0 (first live weeks),
 Sending domain and Mailing address filled in. The sheet always wins.
 
+## Text engine tabs (`text-engine/`)
+
+Created inside the Lead Tracker by **Texts > 1. Set up or repair the text tabs** (see `docs/text-engine-guide.md`):
+Text Queue, Text Templates, Phone Log, Call List, Phone Dashboard. Setup also adds two columns to Contacts:
+**Z Phone source URL** and **AA Phone basis**, and the text rows to Outreach Settings.
+
 ## Rebuilding the tracker from scratch
 
 1. New Google Sheet. One tab per CSV in `lead-tracker/`; import each CSV (File > Import > Insert new sheet), then delete the sample rows.
