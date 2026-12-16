@@ -1,8 +1,11 @@
 /**
- * Arrow Outreach Engine: Logic.js
+ * Outreach Engine: Logic.js
  * Pure rules with no Google calls, so they can be tested on a laptop (node tests/logic.test.js).
- * Repurposed from Piyush's Outreach Engine (job-search version) for Arrow Janitor Service B2B outreach.
+ * Business-specific values (company name, areas, common words) come from config/brand.js.
  */
+
+// In Apps Script, BRAND is already defined (the build puts config/brand.js first). In Node, load it.
+var CFG_ = (typeof BRAND !== 'undefined') ? BRAND : require('../config/brand.js').BRAND;
 
 // ---------- Verticals and areas ----------
 /** "V1 STR/MTR managers" -> "V1". Unknown -> "". */
@@ -11,35 +14,23 @@ function verticalKey_(v) {
   return m ? 'V' + m[1] : '';
 }
 
-/** Area value from the Lead Tracker -> the phrase used in emails ("across {area}"). */
-const AREA_PHRASES = [
-  [/multi|gta-wide|^gta$/i, 'the GTA'],
-  [/downtown/i, 'downtown Toronto'],
-  [/north york/i, 'North York'],
-  [/mississauga/i, 'Mississauga'],
-  [/scarborough/i, 'Scarborough'],
-  [/vaughan/i, 'Vaughan'],
-  [/markham|richmond hill/i, 'Markham and Richmond Hill'],
-  [/blue mountain|collingwood|wasaga/i, 'Blue Mountains and Collingwood'],
-  [/muskoka|huntsville|bracebridge|gravenhurst/i, 'Muskoka'],
-  [/simcoe|innisfil|barrie|orillia/i, 'the Lake Simcoe area'],
-];
+/** Area value from the Lead Tracker -> the phrase used in emails ("across {area}"). Phrases are in config/brand.js. */
+const AREA_PHRASES = CFG_.areaPhrases.map(([re, phrase]) => [new RegExp(re, 'i'), phrase]);
 function areaPhrase_(area) {
   const a = String(area || '').trim();
   for (const [re, phrase] of AREA_PHRASES) if (re.test(a)) return phrase;
-  return 'the GTA';
+  return CFG_.defaultAreaPhrase;
 }
-/** Lower = denser = sent first (Current Targeting Decisions, section 2). */
+/** Lower = denser = sent first. Order is in config/brand.js (areaOrder). */
 function areaRank_(area) {
-  const order = [/downtown/i, /north york/i, /mississauga/i, /scarborough/i, /vaughan/i, /markham|richmond hill/i,
-    /multi|gta/i, /blue mountain|collingwood|wasaga/i, /muskoka/i, /simcoe|innisfil|barrie|orillia/i];
+  const order = CFG_.areaOrder.map(re => new RegExp(re, 'i'));
   const a = String(area || '');
   for (let i = 0; i < order.length; i++) if (order[i].test(a)) return i + 1;
   return 99;
 }
 
 // ---------- CASL ----------
-// Piyush's decision 2026-12-10: addresses found by tools (Apollo, Hunter...) may be emailed too. Guessed patterns stay held.
+// Decision 2026-12-10: addresses found by tools (Apollo, Hunter...) may be emailed too. Guessed patterns stay held.
 const ALLOWED_BASIS = [/^published on company website/i, /^published on public profile/i, /^given to us directly/i, /^existing client/i, /^referral introduction/i, /^found by tool/i];
 /** Returns '' when the address may be emailed, else the reason it is held. */
 function caslProblem_(email, basis, sourceUrl) {
@@ -83,7 +74,7 @@ function lineScore_(line) {
   if (!s || /\[[^\]]*\]|\{[^}]*\}/.test(s)) return 0;
   const words = s.split(/\s+/);
   if (words.length < 6 || FILLER.test(s)) return 1;
-  const GENERIC = /^(GTA|Toronto|Ontario|Canada|Airbnb|VRBO|STR|STRs|I|We|Our|Your|You)$/;
+  const GENERIC = new RegExp('^(' + CFG_.genericWords.concat(['I', 'We', 'Our', 'Your', 'You']).join('|') + ')$');
   const specific = /\d/.test(s) || words.slice(1).some(w => {
     const x = w.replace(/^[("']+|[.,;:!?)"']+$/g, '');
     return /^[A-Z][A-Za-z'’&-]{1,}/.test(x) && !GENERIC.test(x);
@@ -176,7 +167,7 @@ function emailProblems_(subject, body, footer, opts) {
   if (links > o.maxLinks) out.push(links + ' links (max ' + o.maxLinks + ')');
   if (/<[a-z][^>]*>/i.test(body)) out.push('HTML found; emails must be plain text');
   if (o.step === 1 && o.lineScore < o.minLineScore) out.push('personal line score ' + o.lineScore + ' (need ' + o.minLineScore + ')');
-  if (!/arrow janitor service/i.test(footer)) out.push('footer missing company name');
+  if (footer.toLowerCase().indexOf(CFG_.company.toLowerCase()) === -1) out.push('footer missing company name');
   if (!/unsubscribe|rather not hear|reply and say so/i.test(footer)) out.push('footer missing opt-out line');
   if (!/\d/.test(footer)) out.push('footer missing mailing address');
   return out;

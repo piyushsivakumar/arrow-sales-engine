@@ -1,5 +1,5 @@
 /**
- * Arrow Outreach Engine: Templates.js (v2 templates, engine v1.6)
+ * config/templates.js: Arrow Janitor Service email templates (v2 templates, engine v1.6)
  * Starting templates, loaded by Outreach > Load Arrow templates into the Email Templates tab.
  * Edit them in the Email Templates tab, not here.
  *

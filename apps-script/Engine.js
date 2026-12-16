@@ -1,8 +1,9 @@
 /**
- * Arrow Outreach Engine: Engine.js (Google Apps Script), v1.6.1 (personalised template tokens; senders match by alias)
- * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for Arrow Janitor Service B2B cold email.
+ * Outreach Engine: Engine.js (Google Apps Script), v1.6.1 (personalised template tokens; senders match by alias)
+ * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
+ * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
- * Lives in its own Google Sheet ("Arrow Outreach Engine") owned by the OUTREACH mailbox on the lookalike
+ * Lives inside the Lead Tracker Google Sheet, runs as the OUTREACH mailbox on the lookalike
  * domain. Every 5 minutes, on Google's servers:
  *   1. Reads new replies, unsubscribes and bounces in the outreach inbox and stops those sequences.
  *   2. Finishes sequences with no reply and frees the account for its next contact.
@@ -10,17 +11,17 @@
  *   4. Builds each first email from the vertical's template and holds anything that breaks a rule.
  *   5. Sends approved first emails and due follow-ups, paced evenly across the send window,
  *      30-40 a day per mailbox with a warm-up ramp, follow-ups first.
- *   6. Logs every email in the Event Log, the Lead Tracker Touches tab and the contact's row.
+ *   6. Logs every email in the Email Log, the Lead Tracker Touches tab and the contact's row.
  *
  * Hard rules built in: a person approves every first email (Approved = Y); plain text only; under 90 words;
- * at most one link; company name, mailing address and unsubscribe line in every email; never sends from
- * arrowjanitorservice.com; only published (or directly given) business addresses with a source URL;
+ * at most one link; company name, mailing address and opt-out line in every email; never sends from
+ * the main business domain; only published, tool-found (with the tool named) or directly given addresses;
  * the Do Not Contact list is checked before every send. Test mode sends everything to you first.
  */
 
 // The engine lives inside the Lead Tracker, so its tabs have names that cannot clash with the tracker's own tabs.
 const TABS = { START: 'Outreach Guide', DASH: 'Outreach Dashboard', QUEUE: 'Outreach Queue', TPL: 'Email Templates', SET: 'Outreach Settings', LOG: 'Email Log' };
-const MAIN_DOMAIN = 'arrowjanitorservice.com';
+const MAIN_DOMAIN = BRAND.mainDomain;
 
 // Queue columns (1-based)
 const Q = { CID: 1, AID: 2, CO: 3, FIRST: 4, EMAIL: 5, VERT: 6, AREA: 7, SCORE: 8, LINE: 9, LSCORE: 10, TPL: 11,
@@ -41,13 +42,14 @@ const ACC = { ID: 1, NAME: 2, DOMAIN: 3, CITIES: 6, HOOK: 17, SCORE: 23, STATUS:
 const CON = { ID: 1, AID: 2, FIRST: 4, LAST: 5, TITLE: 6, EMAIL: 8, BASIS: 9, SRC: 10, CHECK: 12, LINE: 15,
   PRIORITY: 17, STATUS: 18, SENT: 19, LAST: 20, NEXT: 21, TPL: 22, NOTE: 23, WIDTH: 25 };
 
-const SETTINGS = [
-  ['Senders', 'Piyush Sivakumar <piyush@getarrowjanitorservice.com>; Kirandeep Manimaran <kiran@getarrowjanitorservice.com>', 'Who emails go out as: Name <address>, separated by ;. Each address must be an alias of this mailbox, added in Gmail > Settings > Accounts > Send mail as. The name signs the email. Owner, Area owners and the Queue Sender column can use the first name or the alias (Kiran = kiran@).'],
-  ['Area owners', 'Downtown Toronto=Piyush; Toronto, outside hot spots=Piyush; North York=Piyush; Scarborough=Piyush; Mississauga City Centre=Piyush; Multi-area GTA=Piyush; Vaughan=Kiran; Markham/Richmond Hill=Kiran; Muskoka=Kiran; Blue Mountains/Collingwood=Kiran; Lake Simcoe=Kiran; Outside target=Kiran', 'Who meets leads in each Area (Lead Tracker Accounts column AD). Used when the account has no Owner (Accounts column Y). Piyush: downtown, by transit. Kiran: Barrie, has a car.'],
+// Generic starting values for the "Outreach Settings" tab. config/brand.js (BRAND.settings) overrides value and/or note.
+const BASE_SETTINGS = [
+  ['Senders', '', 'Who emails go out as: Name <address>, separated by ;. Each address must be an alias of this mailbox, added in Gmail > Settings > Accounts > Send mail as. The name signs the email. Owner, Area owners and the Queue Sender column can use the first name or the alias.'],
+  ['Area owners', '', 'Who meets leads in each Area (Lead Tracker Accounts column AD), as Area=First name; separated by ;. Used when the account has no Owner (Accounts column Y).'],
   ['New leads go to', 'Alternate', 'Only when the account has no Owner and its Area is not in Area owners. Alternate = split evenly; or one first name. The Owner on the account (Accounts column Y) always wins. You can change the Sender column on any Queue row before it is approved. Follow-ups always come from the same person as email 1.'],
-  ['Sending domain', '', 'The warmed lookalike domain this mailbox is on (e.g. getarrowjanitorservice.com). Sending refuses to start if blank or if this mailbox is on arrowjanitorservice.com.'],
-  ['Website', 'arrowjanitorservice.com', 'The one link in each email (in the footer).'],
-  ['Mailing address', '', 'CASL: a real mailing address for Arrow Janitor Service. Required; nothing sends while blank.'],
+  ['Sending domain', '', 'The warmed lookalike domain this mailbox is on. Sending refuses to start if blank or if this mailbox is on the main business domain.'],
+  ['Website', '', 'The one link in each email (in the footer).'],
+  ['Mailing address', '', 'CASL: a real mailing address for the business. Required; nothing sends while blank.'],
   ['Lead Tracker ID', '', 'Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.'],
   ['Test mode', 'Yes', 'Yes = every email goes to this mailbox instead of the contact. Set No to go live.'],
   ['Sending paused', 'No', 'Set to Yes automatically when too many emails bounce. Follow-ups and reply checks keep running.'],
@@ -57,8 +59,8 @@ const SETTINGS = [
   ['Ramp increase per day', '5', ''],
   ['Follow-up reserve', '5', 'Slots kept for follow-ups each day until late in the window.'],
   ['Send days', 'Mon-Fri', 'e.g. Mon-Fri or Tue,Wed,Thu'],
-  ['Skip dates', '2026-12-24..2027-01-01, 2027-02-15, 2027-04-02, 2027-05-24', 'No sending on these dates (holidays). Ranges use two dots: 2026-12-24..2027-01-01.'],
-  ['Send window start', '08:30', 'Toronto time.'],
+  ['Skip dates', '', 'No sending on these dates (holidays). Ranges use two dots: 2026-12-24..2027-01-01.'],
+  ['Send window start', '08:30', 'Local time (see BRAND.timeZone).'],
   ['Send window end', '16:30', 'Emails are spread evenly across the window, a few at a time.'],
   ['Max emails per run', '2', 'Per 5-minute run. Keeps sending gentle.'],
   ['Follow-ups', '2', '0 to 2 follow-ups, sent in the same thread, only if there is no reply.'],
@@ -68,12 +70,16 @@ const SETTINGS = [
   ['Minimum personal line score', '2', '0 blank, 1 generic, 2 specific, 3 specific and recent. First emails below this are held.'],
   ['Alert email', '', 'Where pause alerts go. Blank = this mailbox.'],
 ];
+const SETTINGS = BASE_SETTINGS.map(([k, v, note]) => {
+  const o = (BRAND.settings || {})[k] || [];
+  return [k, o[0] !== undefined ? o[0] : v, o[1] !== undefined ? o[1] : note];
+});
 
 // ===================== MENU AND SETUP =====================
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Outreach')
     .addItem('1. Set up or repair the sheet', 'setupSheet')
-    .addItem('2. Load Arrow templates', 'loadTemplates')
+    .addItem('2. Load ' + BRAND.shortName + ' templates', 'loadTemplates')
     .addItem('3. Import new contacts now', 'menuImport')
     .addItem('Refresh previews', 'menuRefresh')
     .addItem('Approve selected rows', 'approveSelected')
@@ -88,7 +94,7 @@ function onOpen() {
 
 function setupSheet() {
   const ss = SpreadsheetApp.getActive();
-  ss.setSpreadsheetTimeZone('America/Toronto');
+  ss.setSpreadsheetTimeZone(BRAND.timeZone);
   const ensure = (name, header) => {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
@@ -120,7 +126,7 @@ function setupSheet() {
   SETTINGS.filter(s => have.indexOf(s[0]) === -1).forEach(s => set.appendRow(s));
   set.setColumnWidth(1, 240); set.setColumnWidth(2, 320); set.setColumnWidth(3, 560);
   ensure(TABS.LOG, LOG_HEADER);
-  ss.toast('Sheet is set up. Next: fill Sending domain and Mailing address in Outreach Settings, then Outreach > Load Arrow templates.', 'Outreach', 10);
+  ss.toast('Sheet is set up. Next: fill Sending domain and Mailing address in Outreach Settings, then Outreach > Load ' + BRAND.shortName + ' templates.', 'Outreach', 10);
 }
 
 function loadTemplates() {
@@ -219,15 +225,15 @@ function cfg_() {
   if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([k, v]) => { m[String(k).trim()] = v; });
   const yes = k => /^y/i.test(String(m[k] || ''));
   const num = (k, d) => (m[k] === '' || m[k] === undefined || isNaN(Number(m[k]))) ? d : Number(m[k]);
-  const hm = (k, d) => { const s = String(m[k] instanceof Date ? Utilities.formatDate(m[k], 'America/Toronto', 'HH:mm') : (m[k] || d));
+  const hm = (k, d) => { const s = String(m[k] instanceof Date ? Utilities.formatDate(m[k], BRAND.timeZone, 'HH:mm') : (m[k] || d));
     const p = s.split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
   const c = {
-    senderName: String(m['Sender name'] || 'Piyush Sivakumar').trim(),
+    senderName: String(m['Sender name'] || BRAND.defaultSenderName).trim(),
     senders: parseSenders_(m['Senders']),
     senderRule: String(m['New leads go to'] || 'Alternate').trim(),
     areaOwners: parseAreaOwners_(m['Area owners']),
     domain: String(m['Sending domain'] || '').trim().toLowerCase().replace(/^@/, ''),
-    website: String(m['Website'] || 'arrowjanitorservice.com').trim(),
+    website: String(m['Website'] || BRAND.website || BRAND.mainDomain).trim(),
     address: String(m['Mailing address'] || '').trim(),
     ltId: String(m['Lead Tracker ID'] || '').trim(),
     testMode: yes('Test mode') || m['Test mode'] === undefined,
@@ -281,7 +287,7 @@ function senderProblem_(c, s) {
   return aliases.indexOf(s.email) === -1 ? s.email + ' is not set up as "Send mail as" in this mailbox\'s Gmail settings' : '';
 }
 function footer_(c, s) {
-  return '--\n' + (s ? s.name : c.senderName) + '\nArrow Janitor Service | ' + c.website + '\n' + (c.address || '[mailing address]') +
+  return '--\n' + (s ? s.name : c.senderName) + '\n' + BRAND.company + ' | ' + c.website + '\n' + (c.address || '[mailing address]') +
     '\nIf you would rather not hear from me, just reply and say so.';
 }
 
@@ -455,7 +461,7 @@ function compose_(c, tpl, r, step) {
 
 // ===================== SENDING =====================
 function sendDue_(c, lt, now) {
-  const tz = 'America/Toronto';
+  const tz = BRAND.timeZone;
   if (!isSendDay_(new Date(Utilities.formatDate(now, tz, "yyyy-MM-dd'T'12:00:00")), c.sendDays)) return;
   if (isSkipDate_(ymd_(now), c.skip)) return;
   const nowMin = Number(Utilities.formatDate(now, tz, 'H')) * 60 + Number(Utilities.formatDate(now, tz, 'm'));
@@ -680,8 +686,8 @@ function checkInbox_(c, lt, now) {
       ltTouch_(lt, { aid: r[Q.AID - 1], n: r[Q.STEP - 1], summary: 'Asked to unsubscribe: "' + snippet.slice(0, 80) + '"', outcome: 'Unsubscribe', next: 'None: on Do Not Contact', cid: r[Q.CID - 1] });
       ltSetAccount_(lt, r[Q.AID - 1], { next: 'Contact unsubscribed: do not email them again', nextDate: '' });
       logEvent_(r[Q.CID - 1], r[Q.AID - 1], 'unsubscribe', r[Q.STEP - 1], r[Q.TPL - 1], sender, snippet.slice(0, 120), id);
-      GmailApp.getUserLabelByName('Arrow/Unsubscribed') || GmailApp.createLabel('Arrow/Unsubscribed');
-      th.addLabel(GmailApp.getUserLabelByName('Arrow/Unsubscribed'));
+      GmailApp.getUserLabelByName(BRAND.shortName + '/Unsubscribed') || GmailApp.createLabel(BRAND.shortName + '/Unsubscribed');
+      th.addLabel(GmailApp.getUserLabelByName(BRAND.shortName + '/Unsubscribed'));
       return;
     }
     r[Q.STATUS - 1] = 'Replied'; r[Q.REPLY - 1] = snippet; r[Q.NEXT - 1] = ''; dirty[i] = 1;
@@ -689,9 +695,9 @@ function checkInbox_(c, lt, now) {
     ltSetAccount_(lt, r[Q.AID - 1], { next: 'REPLY from ' + (r[Q.FIRST - 1] || sender) + ' to ' + (r[Q.SENDER - 1] || 'us') + ': ' + (r[Q.SENDER - 1] || 'we') + ' answers it by hand, then sets Status (Prospect, Lost...)', nextDate: ymd_(now) });
     ltTouch_(lt, { aid: r[Q.AID - 1], n: r[Q.STEP - 1], summary: 'Reply: "' + snippet.slice(0, 120) + '"', outcome: 'Replied - needs review', next: 'Answer the reply', cid: r[Q.CID - 1] });
     logEvent_(r[Q.CID - 1], r[Q.AID - 1], 'reply', r[Q.STEP - 1], r[Q.TPL - 1], sender, snippet.slice(0, 120), id);
-    (GmailApp.getUserLabelByName('Arrow/Replied') || GmailApp.createLabel('Arrow/Replied'));
-    th.addLabel(GmailApp.getUserLabelByName('Arrow/Replied'));
-    if (r[Q.SENDER - 1]) { const ln = 'Arrow/Replied/' + r[Q.SENDER - 1]; th.addLabel(GmailApp.getUserLabelByName(ln) || GmailApp.createLabel(ln)); }
+    (GmailApp.getUserLabelByName(BRAND.shortName + '/Replied') || GmailApp.createLabel(BRAND.shortName + '/Replied'));
+    th.addLabel(GmailApp.getUserLabelByName(BRAND.shortName + '/Replied'));
+    if (r[Q.SENDER - 1]) { const ln = BRAND.shortName + '/Replied/' + r[Q.SENDER - 1]; th.addLabel(GmailApp.getUserLabelByName(ln) || GmailApp.createLabel(ln)); }
   }));
   Object.keys(dirty).forEach(i => { qs.rows[i][Q.UPDATED - 1] = now; qs.sh.getRange(Number(i) + 2, 1, 1, Q_HEADER.length).setValues([qs.rows[i]]); });
   const cutoff = Date.now() - 8 * 86400000;
@@ -728,7 +734,7 @@ function healthTrip_(c, rows, now) {
   const detail = (s.hard + y.hard) + ' hard bounces in ' + (s.sent + y.sent) + ' emails over about a day. First emails paused.';
   logEvent_('', '', 'paused', '', '', '', detail, '');
   try {
-    MailApp.sendEmail(c.alertTo || c.me, 'Arrow outreach PAUSED: too many bounces',
+    MailApp.sendEmail(c.alertTo || c.me, BRAND.shortName + ' outreach PAUSED: too many bounces',
       detail + '\n\nFollow-ups and reply checks keep running. Check the Event Log and the email sources of the bounced contacts, then use Outreach > Resume sending.');
   } catch (e) {}
   return true;
@@ -749,7 +755,7 @@ function writeDashboard() {
   const count = st => rows.filter(r => r[Q.STATUS - 1] === st).length;
   const sentToday = rows.filter(r => r[Q.LAST_AT - 1] instanceof Date && ymd_(r[Q.LAST_AT - 1]) === today).length;
   const out = [
-    ['Arrow Outreach Engine', 'Updated ' + Utilities.formatDate(now, 'America/Toronto', 'EEE MMM d, HH:mm'), ''],
+    [BRAND.shortName + ' Outreach Engine', 'Updated ' + Utilities.formatDate(now, BRAND.timeZone, 'EEE MMM d, HH:mm'), ''],
     ['Mode', c.testMode ? 'TEST (everything goes to ' + c.me + ')' : 'Live', ''],
     ['Mailbox check', mailboxProblem_(c) || 'OK', ''],
     ['Sending paused', c.paused ? 'YES: see Event Log, then Outreach > Resume' : 'No', ''],
@@ -817,7 +823,7 @@ function logOnce_(key, detail) {
   p.setProperty(k, '1');
   logEvent_('', '', 'blocked', '', '', '', detail, '');
 }
-function ymd_(d) { return d instanceof Date ? Utilities.formatDate(d, 'America/Toronto', 'yyyy-MM-dd') : String(d || ''); }
+function ymd_(d) { return d instanceof Date ? Utilities.formatDate(d, BRAND.timeZone, 'yyyy-MM-dd') : String(d || ''); }
 function toDate_(v) {
   if (v instanceof Date) return v;
   if (!v) return null;
@@ -825,27 +831,5 @@ function toDate_(v) {
   return isNaN(d) ? null : d;
 }
 
-const START_TEXT = [
-  'Arrow Outreach Engine',
-  'Personal cold emails for Arrow Janitor Service, written in advance, approved by a person, sent a few at a time from the outreach mailbox, with automatic follow-ups that stop the moment someone replies.',
-  '',
-  'Where the data comes from: the Lead Tracker. Accounts holds companies (Vertical, Area, Score, Hook). Contacts holds decision makers (one row per person, with the page where their email is published). Set a contact\'s Outreach status to New and the engine picks it up within 30 minutes.',
-  '',
-  'Day to day',
-  '1. Open Outreach Queue. Read each Email preview. Each first email is built from five parts you can edit on the row: Observation (a checkable fact about them), Pain bridge (ties that fact to the cleaning problem), Offer and Ask (optional: blank uses the template\'s wording), and Subject hook. First name greets a person; with no name the email goes to "whoever <Route to>". Facts and sources is for the approver only and is never sent. The preview updates by itself.',
-  '2. Type Y in Approved (or select rows and use Outreach > Approve selected rows). Only approved first emails are ever sent.',
-  '3. Held rows say why in Why held. Fix the cause in the Lead Tracker or in the Personal line.',
-  '4. Replies land in the shared inbox with the labels Arrow/Replied and Arrow/Replied/<sender>, and appear in the Lead Tracker as Next step = REPLY. The engine never emails that person again: the sender (Piyush or Kiran) answers by hand from their own alias.',
-  '',
-  'Who sends: emails go out as Piyush or Kiran (aliases of the one outreach mailbox, listed in Outreach Settings > Senders). Each lead goes to its account Owner in the Lead Tracker (Accounts column Y); if that is blank, to whoever covers its Area (Settings > Area owners: Piyush downtown by transit, Kiran from Barrie by car). Change the Sender column on a row before approving to switch it. Follow-ups always come from the same person as email 1. The daily cap is shared, because both aliases are one mailbox.',
-  '',
-  'Rules built in',
-  '• Never sends from arrowjanitorservice.com; only from the Sending domain in Outreach Settings.',
-  '• 30 to 40 emails a day at most in total (both senders share it), spread evenly from 8:30 to 4:30 on weekdays, with a warm-up ramp. Follow-ups go first.',
-  '• Plain text, under 90 words, one link (the website in the footer). Company name, mailing address and a one-line "just reply" opt-out in every email.',
-  '• Emails addresses published on a website or profile, found by a tool (Apollo, Hunter...) or given to us directly, with the source logged. Guessed addresses are not used. Do Not Contact is checked before every send.',
-  '• A reply asking us to stop adds the address to Do Not Contact at once. Bounces stop the sequence; too many bounces pause first emails.',
-  '• One person per company at a time. When a sequence ends with no reply, the next contact at that company can start.',
-  '',
-  'Test mode (Outreach Settings) sends everything to this mailbox first. Set it to No when you are happy with what you see.',
-];
+// Text for the "Outreach Guide" tab lives in config/brand.js.
+const START_TEXT = BRAND.guideText;

@@ -1,7 +1,7 @@
 // Run: node tests/logic.test.js   (from the repo root)
 const assert = require('assert');
 const L = require('../apps-script/Logic.js');
-const { DEFAULT_TEMPLATES } = require('../apps-script/Templates.js');
+const { DEFAULT_TEMPLATES } = require('../config/templates.js');
 let n = 0; const t = (name, fn) => { fn(); n++; };
 
 t('vertical key', () => { assert.equal(L.verticalKey_('V1 STR/MTR managers'), 'V1'); assert.equal(L.verticalKey_('V3 Condo'), 'V3'); assert.equal(L.verticalKey_(''), ''); });

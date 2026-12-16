@@ -1,7 +1,8 @@
 // Simulates Google Apps Script in memory and runs the engine through a full sequence.
 // Run: node tests/engine.sim.js
 const fs = require('fs'), vm = require('vm'), path = require('path'), assert = require('assert');
-const dir = path.join(__dirname, '..', 'apps-script');
+const root = path.join(__dirname, '..');
+const { FILES } = require('../scripts/build.js'); // same files, same order as dist/Code.gs
 
 function makeSheet(name) {
   const d = []; // 2D array, 1-based access
@@ -99,7 +100,7 @@ const ctx = {
   Gmail: { Users: { Messages: { send: (o) => { const raw = Buffer.from(o.raw, 'base64url').toString(); const to = raw.match(/^To: (.+)$/m)[1].trim(); const m = mkMsg(to, raw.match(/^Subject: (.+)$/m)[1].trim(), Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString(), o.threadId); m.from = (raw.match(/^From: .*<([^>]+)>/m) || [])[1]; sent.push(m); return { id: m.id }; } } } },
 };
 vm.createContext(ctx);
-['Logic.js', 'Templates.js', 'Engine.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^const /gm, 'var ').replace(/^let /gm, 'var '), ctx, { filename: f }));
+FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8').replace(/^const /gm, 'var ').replace(/^let /gm, 'var '), ctx, { filename: f }));
 const run = code => vm.runInContext(code, ctx);
 const reset = () => run('CFG_CACHE_ = null;');
 const setS = (k, v) => { const sh = ENG.sheets['Outreach Settings']; for (let i = 2; i <= sh.getLastRow(); i++) if (sh.getRange(i, 1).getValue() === k) sh.getRange(i, 2).setValue(v); reset(); };
