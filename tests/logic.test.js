@@ -1,0 +1,160 @@
+// Run: node tests/logic.test.js   (from the repo root)
+const assert = require('assert');
+const L = require('../apps-script/Logic.js');
+const { DEFAULT_TEMPLATES } = require('../apps-script/Templates.js');
+let n = 0; const t = (name, fn) => { fn(); n++; };
+
+t('vertical key', () => { assert.equal(L.verticalKey_('V1 STR/MTR managers'), 'V1'); assert.equal(L.verticalKey_('V3 Condo'), 'V3'); assert.equal(L.verticalKey_(''), ''); });
+t('area phrase', () => { assert.equal(L.areaPhrase_('Multi-area GTA'), 'the GTA'); assert.equal(L.areaPhrase_('Downtown Toronto'), 'downtown Toronto'); assert.equal(L.areaPhrase_('Muskoka'), 'Muskoka'); assert.equal(L.areaPhrase_(''), 'the GTA'); });
+t('area rank', () => { assert(L.areaRank_('Downtown Toronto') < L.areaRank_('Vaughan')); assert(L.areaRank_('Vaughan') < L.areaRank_('Muskoka')); });
+t('CASL', () => {
+  assert.equal(L.caslProblem_('a@b.ca', 'Published on company website', 'https://b.ca/contact'), '');
+  assert.match(L.caslProblem_('a@b.ca', 'Published on company website', ''), /no URL/);
+  assert.match(L.caslProblem_('a@b.ca', 'Guessed pattern', 'https://x'), /Guessed pattern/);
+  assert.equal(L.caslProblem_('a@b.ca', 'Found by tool (not published)', 'Apollo'), '');
+  assert.match(L.caslProblem_('a@b.ca', 'Found by tool (not published)', ''), /name the tool/);
+  assert.equal(L.caslProblem_('a@b.ca', 'Given to us directly', ''), '');
+  assert.match(L.caslProblem_('nope', 'Given to us directly', ''), /valid email/);
+});
+t('DNC', () => {
+  const d = [{ company: '', email: 'x@a.ca' }, { company: '', email: '@blocked.ca' }, { company: 'Acme Inc.', email: '' }];
+  assert(L.isSuppressed_('X@a.ca', 'Z', d)); assert(L.isSuppressed_('me@blocked.ca', 'Z', d));
+  assert(L.isSuppressed_('y@acme.ca', 'ACME', d)); assert(!L.isSuppressed_('y@other.ca', 'Other', d));
+});
+t('line score', () => {
+  assert.equal(L.lineScore_(''), 0); assert.equal(L.lineScore_('[HOOK]'), 0);
+  assert.equal(L.lineScore_('Backup turnover capacity for GTA peak weekends'), 1);
+  assert.equal(L.lineScore_('You run Toronto, Niagara and Blue Mountains, so turnovers are spread across a wide map'), 2);
+  assert.equal(L.lineScore_('I saw you recently added 12 Liberty Village units to your portfolio'), 3);
+  assert.equal(L.lineScore_('I came across your amazing company'), 1);
+});
+t('tokens', () => { assert.equal(L.fillTokens_('Hi {first} at {company}', { first: 'Sam', company: '' }), 'Hi Sam at [company]'); });
+t('template pick: even A/B split and same letter on follow-ups', () => {
+  const tp = [{ id: 'V1-A1', vertical: 'V1', step: 1, active: true }, { id: 'V1-B1', vertical: 'V1', step: 1, active: true },
+    { id: 'V1-A2', vertical: 'V1', step: 2, active: true }, { id: 'V1-B2', vertical: 'V1', step: 2, active: true }];
+  assert.equal(L.pickTemplate_(tp, 'V1', 1, { 'V1-A1': 3, 'V1-B1': 1 }).id, 'V1-B1');
+  assert.equal(L.pickTemplate_(tp, 'V1', 2, {}, 'V1-B1').id, 'V1-B2');
+  assert.equal(L.pickTemplate_(tp, 'V2', 1, {}), null);
+});
+t('email problems', () => {
+  const footer = '--\nP\nArrow Janitor Service | arrowjanitorservice.com\n100 King St W, Toronto\nReply "unsubscribe"';
+  assert.deepEqual(L.emailProblems_('Hi', 'Short body.', footer, { lineScore: 2 }), []);
+  assert(L.emailProblems_('Hi', 'word '.repeat(91), footer, { lineScore: 2 }).some(p => /91 words/.test(p)));
+  assert(L.emailProblems_('Hi', 'see https://x.com', footer, { lineScore: 2 }).some(p => /2 links/.test(p)));
+  assert(L.emailProblems_('Hi', 'body', footer, { lineScore: 1 }).some(p => /line score/.test(p)));
+  assert(L.emailProblems_('Hi', 'body', footer, { lineScore: 1, step: 2 }).length === 0);
+  assert(L.emailProblems_('Hi', 'body [first]', footer, { lineScore: 3 }).some(p => /placeholder/.test(p)));
+  assert(L.emailProblems_('Hi', 'body', '--\nP\nArrow Janitor Service\n[mailing address]\nunsubscribe', { lineScore: 3 }).length > 0);
+});
+t('reply classes', () => {
+  assert.equal(L.classifyReply_('Mail Delivery Subsystem <mailer-daemon@googlemail.com>', 'Delivery Status Notification (Failure)', ''), 'bounce');
+  assert.equal(L.classifyReply_('a@b.ca', 'Re: x', 'Please remove me from your list'), 'unsubscribe');
+  assert.equal(L.classifyReply_('a@b.ca', 'Re: x', 'unsubscribe'), 'unsubscribe');
+  assert.equal(L.classifyReply_('a@b.ca', 'Re: x', "I'd rather not hear from you, thanks"), 'unsubscribe');
+  assert.equal(L.classifyReply_('a@b.ca', 'Re: x', 'Please stop contacting me'), 'unsubscribe');
+  assert.equal(L.classifyReply_('a@b.ca', 'Automatic reply: x', 'I am out of the office'), 'auto-reply');
+  assert.equal(L.classifyReply_('a@b.ca', 'Re: x', 'Sure, call me Tuesday'), 'reply');
+});
+t('bounce classes', () => { assert.equal(L.classifyBounce_('550 5.1.1 user unknown'), 'mailbox'); assert.equal(L.classifyBounce_('5.1.2 domain not found'), 'domain'); assert.equal(L.classifyBounce_('452 4.2.2 mailbox full'), 'soft'); });
+t('daily cap: ramp and hard ceiling of 40', () => {
+  assert.equal(L.dailyCap_(0, { cap: 35, warmup: true, start: 10, step: 5 }), 10);
+  assert.equal(L.dailyCap_(3, { cap: 35, warmup: true, start: 10, step: 5 }), 25);
+  assert.equal(L.dailyCap_(30, { cap: 35, warmup: true, start: 10, step: 5 }), 35);
+  assert.equal(L.dailyCap_(0, { cap: 100, warmup: false }), 40);
+});
+t('pacing spreads sends across the window', () => {
+  const s = 510, e = 990; // 08:30 to 16:30
+  assert.equal(L.pacedAllowance_(500, s, e, 35, 0, 2), 0);
+  assert.equal(L.pacedAllowance_(510, s, e, 35, 0, 2), 1);
+  assert.equal(L.pacedAllowance_(750, s, e, 35, 0, 2), 2); // halfway, behind: capped at 2 per run
+  assert.equal(L.pacedAllowance_(750, s, e, 35, 18, 2), 0); // halfway, on pace
+  assert.equal(L.pacedAllowance_(989, s, e, 35, 34, 2), 1);
+  assert.equal(L.pacedAllowance_(989, s, e, 35, 35, 2), 0);
+  // simulate a day on a 5-minute trigger: total never exceeds cap, ends at cap
+  let sent = 0, maxRun = 0; for (let m = s; m < e; m += 5) { const a = L.pacedAllowance_(m, s, e, 35, sent, 2); sent += a; maxRun = Math.max(maxRun, a); }
+  assert.equal(sent, 35); assert(maxRun <= 2);
+});
+t('budget split puts follow-ups first', () => {
+  assert.deepEqual(L.splitBudget_(35, 0, 4, 5), { followups: 4, firsts: 30 });
+  assert.deepEqual(L.splitBudget_(35, 30, 10, 5), { followups: 5, firsts: 0 });
+  assert.deepEqual(L.splitBudget_(35, 0, 0, 5), { followups: 0, firsts: 30 });
+  assert.deepEqual(L.splitBudget_(35, 0, 0, 0), { followups: 0, firsts: 35 });
+});
+t('business days', () => {
+  const fri = new Date(2026, 11, 11, 9, 0); // Fri Dec 11 2026
+  assert.equal(L.addBusinessDays_(fri, 1).getDate(), 14); assert.equal(L.addBusinessDays_(fri, 4).getDate(), 17);
+  assert(L.isSendDay_(fri, 'Mon-Fri')); assert(!L.isSendDay_(new Date(2026, 11, 12), 'Mon-Fri')); assert(!L.isSendDay_(fri, 'Tue,Wed,Thu'));
+});
+t('first-email order balances verticals, one per company and domain per day', () => {
+  const c = [
+    { id: 1, vertical: 'V1', score: 90, area: 'Downtown', accountId: 'A', domain: 'a.ca' },
+    { id: 2, vertical: 'V1', score: 85, area: 'Downtown', accountId: 'B', domain: 'b.ca' },
+    { id: 3, vertical: 'V2', score: 50, area: 'Vaughan', accountId: 'C', domain: 'c.ca' },
+    { id: 4, vertical: 'V3', score: 40, area: 'Muskoka', accountId: 'D', domain: 'd.ca' },
+    { id: 5, vertical: 'V1', score: 99, area: 'Downtown', accountId: 'A', domain: 'a.ca' },
+  ];
+  const o = L.orderFirsts_(c, [], 10).map(x => x.id);
+  assert.deepEqual(o, [5, 3, 4, 2]); // V1 best, then V2, V3, then V1 again; id 1 skipped (same company as 5)
+  const o2 = L.orderFirsts_(c.map(x => Object.assign({}, x)), [{ vertical: 'V1', accountId: 'Z' }, { vertical: 'V1', accountId: 'Y' }], 2).map(x => x.id);
+  assert.deepEqual(o2, [3, 4]);
+});
+t('skip dates', () => { const l = '2026-12-24..2027-01-01, 2027-02-15'; assert(L.isSkipDate_('2026-12-28', l)); assert(L.isSkipDate_('2027-02-15', l)); assert(!L.isSkipDate_('2027-01-04', l)); });
+t('breaker', () => { assert(L.breakerTripped_(10, 3)); assert(!L.breakerTripped_(40, 1)); assert(L.breakerTripped_(40, 2)); assert(!L.breakerTripped_(10, 1)); });
+
+t('every template passes the rules with long personal tokens, named and unnamed', () => {
+  const footer = '--\nPiyush Sivakumar\nArrow Janitor Service | arrowjanitorservice.com\n123 Example St, Toronto, ON M5V 1A1\nIf you would rather not hear from me, just reply and say so.';
+  const obs = 'Liberty Village Suites runs about 40 furnished units between Liberty Village and CityPlace.';
+  const bridge = 'Most of them turn over every weekend in summer, which is when cleaners cancel.';
+  const ids = {};
+  DEFAULT_TEMPLATES.forEach(([id, v, step, subj, body]) => {
+    ids[id] = 1;
+    [['Alexandra', ''], ['', 'looks after turnovers at Liberty Village Suites']].forEach(([first, route]) => {
+      const data = Object.assign(L.greetingTokens_(first, route), { company: 'Liberty Village Suites', observation: obs, personal_line: obs,
+        bridge, offer: '', ask: '', subject_hook: 'weekend turnovers in Liberty Village', area: 'the GTA' });
+      const b = L.fillTokens_(body, data), s = L.tidySubject_(L.fillTokens_(subj || 'Re: x', data));
+      const p = L.emailProblems_(s, b, footer, { lineScore: 3, step });
+      assert.deepEqual(p, [], id + ': ' + p.join('; ') + ' (' + L.wordCount_(b) + ' words)');
+      if (step === 1) assert(/\{observation\}/.test(body) && /\{bridge\}/.test(body) && /\{greeting\}/.test(body), id + ' must use greeting, observation and bridge');
+    });
+  });
+  ['V1', 'V2', 'V3'].forEach(v => ['A', 'B'].forEach(x => [1, 2, 3].forEach(s => assert(ids[v + '-' + x + s], 'missing ' + v + '-' + x + s))));
+  assert(!/insurance/i.test(DEFAULT_TEMPLATES.map(t => t[4]).join(' ')), 'no insurance promise until insurance is in place');
+});
+t('ramp step 0 holds the cap at the start value', () => { assert.equal(L.dailyCap_(5, { cap: 35, warmup: true, start: 10, step: 0 }), 10); assert.equal(L.dailyCap_(2, { cap: 35, warmup: true, start: 10, step: 5 }), 20); });
+t('tokens with defaults, greetings and subjects', () => {
+  assert.equal(L.fillTokens_('A {ask|Want rates?} B', { ask: '' }), 'A Want rates? B');
+  assert.equal(L.fillTokens_('A {ask|Want rates?} B', { ask: 'Send a quote?' }), 'A Send a quote? B');
+  assert.equal(L.fillTokens_('{bridge}', {}), '[bridge]');
+  assert.equal(L.fillTokens_('{offer|}x', {}), 'x');
+  const g = L.greetingTokens_('', 'whoever runs turnovers at Harbourline Stays.');
+  assert.equal(g.greeting, 'Hi there, this is for whoever runs turnovers at Harbourline Stays.');
+  assert.equal(g.hi, 'Hi there,'); assert.equal(g.name_prefix, ''); assert.equal(g.first, 'there');
+  const n = L.greetingTokens_('Dana', 'x');
+  assert.equal(n.greeting, 'Hi Dana,'); assert.equal(n.name_prefix, 'Dana, ');
+  assert.equal(L.tidySubject_(L.fillTokens_('{name_prefix|}{subject_hook}', Object.assign(n, { subject_hook: 'a spot on your suppliers list' }))), 'Dana, a spot on your suppliers list');
+  assert.equal(L.tidySubject_(L.fillTokens_('{name_prefix|}{subject_hook}', Object.assign(g, { subject_hook: 'month-end move-outs at Elmpark.' }))), 'Month-end move-outs at Elmpark');
+  assert.equal(L.clause_(' cleans turnovers. '), 'cleans turnovers');
+});
+t('senders: parse, find, pick', () => {
+  const ss = L.parseSenders_('Piyush Sivakumar <Piyush@getarrowjanitorservice.com>; Kiran <kiran@getarrowjanitorservice.com>');
+  assert.deepEqual(ss.map(x => [x.first, x.email]), [['Piyush', 'piyush@getarrowjanitorservice.com'], ['Kiran', 'kiran@getarrowjanitorservice.com']]);
+  assert.equal(ss[0].name, 'Piyush Sivakumar');
+  assert.equal(L.findSender_(ss, 'kiran').first, 'Kiran'); assert.equal(L.findSender_(ss, 'nobody'), null);
+  const full = L.parseSenders_('Piyush Sivakumar <piyush@x.com>; Kirandeep Manimaran <kiran@x.com>');
+  assert.equal(L.findSender_(full, 'Kiran').name, 'Kirandeep Manimaran'); // alias name still finds the full name
+  assert.equal(L.findSender_(full, 'Kirandeep').email, 'kiran@x.com');
+  assert.equal(L.senderForAccount_(full, '', 'Muskoka', L.parseAreaOwners_('Muskoka=Kiran'), 'Alternate', {}).email, 'kiran@x.com');
+  assert.equal(L.pickSender_(ss, 'Alternate', {}).first, 'Piyush');
+  assert.equal(L.pickSender_(ss, 'Alternate', { Piyush: 3, Kiran: 1 }).first, 'Kiran');
+  assert.equal(L.pickSender_(ss, 'Kiran', { Kiran: 9 }).first, 'Kiran');
+  assert.equal(L.pickSender_([], 'Alternate', {}), null);
+});
+t('lead owner: account owner, then area, then fallback', () => {
+  const ss = L.parseSenders_('Piyush Sivakumar <piyush@x.com>; Kiran <kiran@x.com>');
+  const ao = L.parseAreaOwners_('Downtown Toronto=Piyush; Muskoka=Kiran; Toronto, outside hot spots=Piyush');
+  assert.equal(L.senderForAccount_(ss, 'Kiran', 'Downtown Toronto', ao, 'Alternate', {}).first, 'Kiran');
+  assert.equal(L.senderForAccount_(ss, '', 'Muskoka', ao, 'Alternate', {}).first, 'Kiran');
+  assert.equal(L.senderForAccount_(ss, 'Someone else', 'Toronto, outside hot spots', ao, 'Alternate', {}).first, 'Piyush');
+  assert.equal(L.senderForAccount_(ss, '', 'Nowhere', ao, 'Alternate', { Piyush: 2 }).first, 'Kiran');
+});
+console.log(n + ' tests passed');
