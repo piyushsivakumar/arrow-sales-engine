@@ -1,0 +1,36 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+client_secret*.json
+token*.json
+.clasprc.json
+
+# Real lead and contact data: never commit.
+# Sample sheet layouts live in sheets/ with invented rows only.
+data/
+results/
+export/
+lead-sourcing/results/
+lead-sourcing/export/
+lead-sourcing/*.csv
+lead-sourcing/*.json
+lead-sourcing/*.jsonl
+*.xlsx
+
+# Usage logs (contain run history, not code)
+places_usage.csv
+enrichment_usage.csv
+
+# Build output (run `npm run build` to make it)
+dist/
+
+# Tooling
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
