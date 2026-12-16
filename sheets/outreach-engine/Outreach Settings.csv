@@ -1,0 +1,26 @@
+Setting,Value,Note
+Senders,Piyush Sivakumar <piyush@getarrowjanitorservice.com>; Kirandeep Manimaran <kiran@getarrowjanitorservice.com>,"Who emails go out as: Name <address>, separated by ;. Each address must be an alias of this mailbox, added in Gmail > Settings > Accounts > Send mail as. The name signs the email. Owner, Area owners and the Queue Sender column can use the first name or the alias (Kiran = kiran@)."
+Area owners,"Downtown Toronto=Piyush; Toronto, outside hot spots=Piyush; North York=Piyush; Scarborough=Piyush; Mississauga City Centre=Piyush; Multi-area GTA=Piyush; Vaughan=Kiran; Markham/Richmond Hill=Kiran; Muskoka=Kiran; Blue Mountains/Collingwood=Kiran; Lake Simcoe=Kiran; Outside target=Kiran","Who meets leads in each Area (Lead Tracker Accounts column AD). Used when the account has no Owner (Accounts column Y). Piyush: downtown, by transit. Kiran: Barrie, has a car."
+New leads go to,Alternate,Only when the account has no Owner and its Area is not in Area owners. Alternate = split evenly; or one first name. The Owner on the account (Accounts column Y) always wins. You can change the Sender column on any Queue row before it is approved. Follow-ups always come from the same person as email 1.
+Sending domain,,The warmed lookalike domain this mailbox is on (e.g. getarrowjanitorservice.com). Sending refuses to start if blank or if this mailbox is on arrowjanitorservice.com.
+Website,arrowjanitorservice.com,The one link in each email (in the footer).
+Mailing address,,CASL: a real mailing address for Arrow Janitor Service. Required; nothing sends while blank.
+Lead Tracker ID,,Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.
+Test mode,Yes,Yes = every email goes to this mailbox instead of the contact. Set No to go live.
+Sending paused,No,Set to Yes automatically when too many emails bounce. Follow-ups and reply checks keep running.
+Daily cap,35,"Most emails a day from this mailbox, first emails plus follow-ups. Project rule: 30 to 40."
+Warm-up ramp,Yes,Start low and add a few each sending day until the cap.
+Ramp start per day,10,
+Ramp increase per day,5,
+Follow-up reserve,5,Slots kept for follow-ups each day until late in the window.
+Send days,Mon-Fri,"e.g. Mon-Fri or Tue,Wed,Thu"
+Skip dates,"2026-12-24..2027-01-01, 2027-02-15, 2027-04-02, 2027-05-24",No sending on these dates (holidays). Ranges use two dots: 2026-12-24..2027-01-01.
+Send window start,08:30,Toronto time.
+Send window end,16:30,"Emails are spread evenly across the window, a few at a time."
+Max emails per run,2,Per 5-minute run. Keeps sending gentle.
+Follow-ups,2,"0 to 2 follow-ups, sent in the same thread, only if there is no reply."
+Follow-up gaps (business days),"4, 6",Business days before follow-up 1 and 2.
+Call reminder after (business days),2,"Sets the account Next step to ""Call business line"" this many business days after email 1."
+Max words,90,"Body words, not counting the footer. Project rule: under 90."
+Minimum personal line score,2,"0 blank, 1 generic, 2 specific, 3 specific and recent. First emails below this are held."
+Alert email,,Where pause alerts go. Blank = this mailbox.

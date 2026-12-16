@@ -1,0 +1,18 @@
+Template ID,Vertical,Email #,Subject,Body,Active (Y),Notes
+V1-A1,V1,1,{name_prefix|}{subject_hook},"{greeting}
+
+{observation} {bridge}
+
+Arrow Janitor Service {offer|cleans short and mid-term rental turnovers across the GTA}. Every clean ends with a photo report, so you can see a place is guest-ready without going over.
+
+{ask|Would it help if I sent our per-turnover rates?}",Y,Angle: quality you can check from your desk (photo report). Bridge should be about checking or keeping quality across many units.
+V1-B1,V1,1,{name_prefix|}{subject_hook},"{greeting}
+
+{observation} {bridge}
+
+Arrow Janitor Service {offer|can step in on turnovers when your regular cleaners are booked up or cancel}, with a photo report after every clean.
+
+{ask|Worth keeping our number for the next busy weekend? I can send our rates.}",Y,Angle: backup capacity for peaks and cancellations. Bridge should be about busy days or cleaners falling through.
+V1-A2,V1,2,,"{hi}
+
+Following up in case this got buried. If it is easier, I can send a one-page price sheet by unit size so you have it on file for {company}. Would that help?",Y,Follow-up 1

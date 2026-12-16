@@ -1,0 +1,269 @@
+{
+  "_about": "Arrow's lead sourcing targets. Read by lead-sourcing/sourcing_config.py. Source of truth for the decisions: Drive doc 'Current Targeting Decisions' (v1, 2026-12-09). Change targeting here, not in the scripts.",
+  "regions": {
+    "_about": "Each place: [search phrase used on Google Maps, Area label written to the Lead Tracker, Zone points 0-15]. Densest first.",
+    "gta": [
+      [
+        "Downtown Toronto",
+        "Downtown Toronto",
+        15
+      ],
+      [
+        "North York Toronto",
+        "North York",
+        12
+      ],
+      [
+        "Mississauga City Centre",
+        "Mississauga City Centre",
+        12
+      ],
+      [
+        "Scarborough Toronto",
+        "Scarborough",
+        10
+      ],
+      [
+        "Vaughan",
+        "Vaughan",
+        10
+      ],
+      [
+        "Markham",
+        "Markham/Richmond Hill",
+        8
+      ],
+      [
+        "Richmond Hill",
+        "Markham/Richmond Hill",
+        8
+      ]
+    ],
+    "cottage": [
+      [
+        "Blue Mountains",
+        "Blue Mountains/Collingwood",
+        8
+      ],
+      [
+        "Collingwood",
+        "Blue Mountains/Collingwood",
+        8
+      ],
+      [
+        "Wasaga Beach",
+        "Blue Mountains/Collingwood",
+        8
+      ],
+      [
+        "Huntsville Muskoka",
+        "Muskoka",
+        6
+      ],
+      [
+        "Bracebridge Muskoka",
+        "Muskoka",
+        6
+      ],
+      [
+        "Gravenhurst Muskoka",
+        "Muskoka",
+        6
+      ],
+      [
+        "Innisfil",
+        "Lake Simcoe",
+        6
+      ],
+      [
+        "Barrie",
+        "Lake Simcoe",
+        6
+      ],
+      [
+        "Orillia",
+        "Lake Simcoe",
+        6
+      ]
+    ]
+  },
+  "segments": {
+    "_about": "segment name: [Tier, Vertical label for the Lead Tracker, Google Maps search phrases]",
+    "str": [
+      "1-PM",
+      "V1 STR/MTR managers",
+      [
+        "Airbnb management",
+        "short term rental management",
+        "vacation rental management",
+        "Airbnb co-host"
+      ]
+    ],
+    "midterm": [
+      "1-MTR",
+      "V1 STR/MTR managers",
+      [
+        "corporate housing",
+        "furnished rentals",
+        "furnished executive suites"
+      ]
+    ],
+    "cottage": [
+      "1-PM",
+      "V1 STR/MTR managers",
+      [
+        "cottage rental management",
+        "cottage rental company"
+      ]
+    ],
+    "residential": [
+      "1-PM",
+      "V2 Residential rental PMs",
+      [
+        "rental property management company",
+        "residential property management"
+      ]
+    ],
+    "condo": [
+      "1-PM",
+      "V3 Condo management",
+      [
+        "condo management company",
+        "condominium property management"
+      ]
+    ],
+    "builders": [
+      "1-PM",
+      "Reserve: builders",
+      [
+        "condo builder",
+        "post construction cleaning general contractor"
+      ]
+    ],
+    "commercial": [
+      "1-PM",
+      "Outside focus",
+      [
+        "commercial property management",
+        "facility management company"
+      ]
+    ],
+    "referral": [
+      "Referral",
+      "Referral",
+      [
+        "home staging company",
+        "Airbnb interior design"
+      ]
+    ]
+  },
+  "default_segments": [
+    "str",
+    "midterm",
+    "residential",
+    "condo"
+  ],
+  "cottage_segments": [
+    "cottage",
+    "midterm",
+    "str"
+  ],
+  "vertical_search_hint": {
+    "V1": "rental management",
+    "V2": "property management",
+    "V3": "condo management"
+  },
+  "role_points": {
+    "_about": "decision_makers.py: who to contact per vertical. [regex on job title, points]; higher = better buyer of cleaning.",
+    "V1": [
+      [
+        "owner|founder|\\bceo\\b|president|managing (director|partner)|principal",
+        10
+      ],
+      [
+        "(director|head|vp|vice president).{0,20}operations|operations (manager|director|lead)|\\bcoo\\b",
+        10
+      ],
+      [
+        "housekeeping|cleaning|turnover|guest (experience|services)|field operations",
+        9
+      ],
+      [
+        "general manager",
+        10
+      ],
+      [
+        "partner",
+        8
+      ],
+      [
+        "property manager|portfolio|regional",
+        6
+      ],
+      [
+        "director|\\bvp\\b|vice president",
+        6
+      ],
+      [
+        "manager|lead|supervisor|coordinator",
+        4
+      ]
+    ],
+    "V2": [
+      [
+        "(director|head|vp|vice president).{0,20}(operations|property management)|operations (manager|director)|\\bcoo\\b",
+        10
+      ],
+      [
+        "owner|founder|\\bceo\\b|president|principal|managing (director|partner)",
+        9
+      ],
+      [
+        "portfolio manager|senior property manager|regional",
+        8
+      ],
+      [
+        "maintenance|facilit|building operations|superintendent",
+        7
+      ],
+      [
+        "property manager|general manager|partner",
+        7
+      ],
+      [
+        "director|\\bvp\\b|vice president",
+        6
+      ],
+      [
+        "manager|coordinator|supervisor",
+        3
+      ]
+    ],
+    "V3": [
+      [
+        "(director|head|vp|vice president).{0,20}(operations|condominium|property management)|\\bcoo\\b",
+        10
+      ],
+      [
+        "owner|founder|\\bceo\\b|president|principal|broker|managing (director|partner)",
+        9
+      ],
+      [
+        "senior (property|condominium|condo) manager|portfolio manager|regional",
+        8
+      ],
+      [
+        "(condominium|condo|property|site|community) manager|\\blcm\\b|\\brcm\\b|general manager",
+        8
+      ],
+      [
+        "director|\\bvp\\b|vice president|partner",
+        6
+      ],
+      [
+        "manager|coordinator|supervisor|administrator",
+        3
+      ]
+    ]
+  }
+}

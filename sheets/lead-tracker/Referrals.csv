@@ -1,0 +1,4 @@
+Referral ID,Date,Partner ID,Partner name (auto),Direction,Account ID,Client or account name,Status,Properties (doors),First paid job date,Est. monthly value CAD,Reward type,Reward amount CAD,Reward due date,Reward paid date,Thank-you sent,Notes
+R-9001,2026-12-10,P-9001,,To Arrow,ACC-9001,Maplewood Stays Inc. (sample),Client,6,2027-01-05,3400,Cash per signed property,300,2027-02-05,,TRUE,Invented sample row
+R-9002,2026-12-12,P-9002,,From Arrow,,A sample client,Contacted,,,,Reciprocal only,0,,,FALSE,Invented sample row
+R-9003,2026-12-14,P-9003,,To Arrow,ACC-9002,Birchline Property Management (sample),Prospect,12,,,Discount for their client,0,,,FALSE,Invented sample row

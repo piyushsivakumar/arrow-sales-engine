@@ -1,0 +1,4 @@
+Account ID,Client name (auto),Vertical (auto),Start date,Main service,Units serviced,Cleans per month,Price per clean (CAD),Monthly revenue (auto),Last clean date,Days since last clean (auto),Complaints or re-cleans (last 90 days),Review asked on,Review rating (1-5),Referrals given,Status,Churn date,Churn reason,Health (auto),Notes
+ACC-9001,,,2027-01-05,STR turnovers,6,40,85,,2027-01-28,,0,,,0,Active,,,,Invented sample row
+ACC-9002,,,2027-01-12,Move-in/move-out,12,5,180,,2027-01-30,,1,2027-02-02,5,1,Active,,,,Invented sample row
+ACC-9003,,,2027-01-20,Amenity deep clean,2,1,400,,2027-01-20,,0,,,0,Paused,,,,Invented sample row

@@ -1,0 +1,4 @@
+Date,Account ID,Account name (auto),Channel,Touch #,Summary,Outcome,Next action,By,Contact ID,Template,Email message ID
+2026-12-14,ACC-9002,,Email,1,Email 1 sent to Sam,No answer,Call business line,Outreach Engine,CON-9002,V2-A1,<sample-1@mail.example>
+2026-12-15,ACC-9002,,Phone,2,"Called main line, left message",No answer,Wait for follow-up email,Piyush,CON-9002,,
+2026-12-16,ACC-9001,,Email,1,Reply: asked for rates,Replied - interested,Send rate sheet,Outreach Engine,CON-9001,V1-A1,<sample-2@mail.example>

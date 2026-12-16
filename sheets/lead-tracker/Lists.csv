@@ -1,0 +1,13 @@
+Tier,Status,Channel,Outcome,Email basis,Phone type,Partner type,Partner stage,Referral direction,Reward type,Referral status,,Lost reason,Client status,Sourcing kind,Service
+1-PM,Lead,Email,No answer,Published on company website,Business line,Existing client,Identified,To Arrow,Cash per signed property,Intro received,,Price,Active,Free list or registry,STR turnovers
+1-MTR,Contacted,Phone,Replied - interested,Published on public profile,Personal cell (check DNCL),Co-host or small STR manager,Contacted,From Arrow,Cash % of first invoice,Contacted,,Has a cleaner already,Paused,Script (free),Move-in/move-out
+2,Prospect,LinkedIn,Replied - not now,Given to us directly,Unknown,"STR setup, furnishing or staging",Talking,,Client credit,Prospect,,In-house staff,Churned,Paid enrichment tool,Amenity deep clean
+3,Deal,In person,Replied - no,Existing client,,STR or real estate photographer,Active partner,,Discount for their client,Deal,,No need right now,,Manual research,Common-area contract
+Referral,Client,Facebook/Reddit,Meeting booked,Referral introduction,,Corporate or insurance housing,Dormant,,Reciprocal only,Client,,Too small or bad fit,,Referral partner,Post-construction
+,Lost,Turno,Quote sent,Other (explain in Notes),,Cottage rental agency,Declined,,None,Lost,,Outside service area,,,Recurring residential
+,DNC,Instagram,Won,,,Rental agent or realtor (licensed),DNC,,,,,Went quiet after meeting,,,Other
+,,Referral,Lost,,,Mover,,,,,,Quality or trust concern,,,
+,,Direct mail,Unsubscribe,,,"Handyman, maintenance or trades",,,,,,Other (see Notes),,,
+,,,,,,Condo services supplier,,,,,,,,,
+,,,,,,Association or network,,,,,,,,,
+,,,,,,Other,,,,,,,,,

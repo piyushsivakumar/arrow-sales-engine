@@ -1,0 +1,4 @@
+When,Contact ID,Account ID,Type,Email #,Template,To,Detail,Message ID
+2026-12-14 10:05,CON-9002,ACC-9002,sent,1,V2-A1,sam@birchline.example,as Piyush,<sample-1@mail.example>
+2026-12-16 08:40,CON-9001,ACC-9001,reply,1,V1-A1,dana@maplewoodstays.example,Replied - interested,<sample-2@mail.example>
+2026-12-16 09:10,,,import,,,,3 new contacts imported (1 held),
