@@ -350,7 +350,7 @@ function importTextRows_(c, lt, now) {
     const row = mk(x.phone, a, x, n ? String(n[0]).trim() : '', n ? String(n[3]).trim() : '', n ? String(n[4]).trim() : '', x.srcUrl, basis);
     // No contact row: show the account's contact name, but leave First name blank ("Hi there") until a person checks
     // the order (town registries sometimes list "Last First").
-    if (!n && x.contact) row[T.NAME - 1] = x.contact;
+    if (!n) row[T.NAME - 1] = x.contact || (isRegistry_(x.source) ? a.name : ''); // registry accounts are named after the licence holder
     add.push(row);
     have[x.phone] = 1;
   });
