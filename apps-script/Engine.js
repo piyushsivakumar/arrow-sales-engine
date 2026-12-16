@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.6.1 (personalised template tokens; senders match by alias)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.7.0 (adds the Texts menu: SMS outreach and the call waterfall live in Texts.js)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
@@ -90,6 +90,7 @@ function onOpen() {
     .addItem('Resume sending after a pause', 'resumeSending')
     .addItem('Update dashboard', 'writeDashboard')
     .addToUi();
+  if (typeof textsMenu_ === 'function') textsMenu_();
 }
 
 function setupSheet() {
@@ -170,6 +171,7 @@ function approveSelected() {
 
 /** Simple trigger: editing a personal line or template clears approval and rebuilds that row's preview. */
 function onEdit(e) {
+  if (typeof onTextEdit_ === 'function') onTextEdit_(e);
   try {
     const sh = e.range.getSheet();
     if (sh.getName() !== TABS.QUEUE || e.range.getRow() < 2) return;
