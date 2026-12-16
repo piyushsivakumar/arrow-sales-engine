@@ -28,6 +28,11 @@ const BRAND = {
     'Mailing address': [undefined, 'CASL: a real mailing address for Arrow Janitor Service. Required; nothing sends while blank.'],
     'Skip dates': ['2026-12-24..2027-01-01, 2027-02-15, 2027-04-02, 2027-05-24', undefined],
     'Send window start': [undefined, 'Toronto time.'],
+    // Piyush 2026-12-15: 10 emails on the first live day (Mon 2026-12-14), then 2 more each sending day
+    // (12, 14, 16 ...) until Daily cap. First emails and follow-ups count together.
+    'Ramp start per day': ['10', 'Emails on the first live sending day (Mon 2026-12-14). Cap each day = this + increase x live sending days before today.'],
+    'Ramp increase per day': ['2', 'Grow by 2 a day (10 on Dec 14, 12 on Dec 15, 14 on Dec 16...). Counts first emails and follow-ups together. Stops rising at Daily cap.'],
+    'Follow-up reserve': ['0', 'Slots kept for follow-ups until the last hour of the window. 0 = follow-ups and first emails share the day\'s number; follow-ups still go first.'],
   },
 
   // Live values (2026-12-16) that are typed into the sheet by hand, kept here for reference:
