@@ -67,24 +67,8 @@ USAGE_FILE = os.path.join(HERE, "enrichment_usage.csv")
 # (pattern, points). Highest match wins. Tuned to who signs off on cleaning work.
 COMMON_LOW = [(r"former|past |retired|emeritus|account|bookkeep|marketing|social media|leasing (agent|consultant)|receptionist|admin(istrative)? assist|"
                r"human resources|\bhr\b|recruit|\bit\b|software|developer|designer|photographer|intern", 1)]
-ROLE_POINTS = {
-    "V1": [(r"owner|founder|\bceo\b|president|managing (director|partner)|principal", 10),
-           (r"(director|head|vp|vice president).{0,20}operations|operations (manager|director|lead)|\bcoo\b", 10),
-           (r"housekeeping|cleaning|turnover|guest (experience|services)|field operations", 9),
-           (r"general manager", 10), (r"partner", 8), (r"property manager|portfolio|regional", 6),
-           (r"director|\bvp\b|vice president", 6), (r"manager|lead|supervisor|coordinator", 4)],
-    "V2": [(r"(director|head|vp|vice president).{0,20}(operations|property management)|operations (manager|director)|\bcoo\b", 10),
-           (r"owner|founder|\bceo\b|president|principal|managing (director|partner)", 9),
-           (r"portfolio manager|senior property manager|regional", 8),
-           (r"maintenance|facilit|building operations|superintendent", 7),
-           (r"property manager|general manager|partner", 7), (r"director|\bvp\b|vice president", 6),
-           (r"manager|coordinator|supervisor", 3)],
-    "V3": [(r"(director|head|vp|vice president).{0,20}(operations|condominium|property management)|\bcoo\b", 10),
-           (r"owner|founder|\bceo\b|president|principal|broker|managing (director|partner)", 9),
-           (r"senior (property|condominium|condo) manager|portfolio manager|regional", 8),
-           (r"(condominium|condo|property|site|community) manager|\blcm\b|\brcm\b|general manager", 8),
-           (r"director|\bvp\b|vice president|partner", 6), (r"manager|coordinator|supervisor|administrator", 3)],
-}
+# Per-vertical title points live in config/sourcing.json (role_points).
+from sourcing_config import ROLE_POINTS  # noqa: E402
 
 
 def vertical_key(v):

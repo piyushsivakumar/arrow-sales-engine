@@ -71,30 +71,11 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 TODAY = date.today().isoformat()
 
-# Areas follow "Current Targeting Decisions" v1 (Drive, 2026-12-09), densest first.
-# (search phrase location, Area label used in the Lead Tracker, Zone points)
-GTA = [("Downtown Toronto", "Downtown Toronto", 15), ("North York Toronto", "North York", 12),
-       ("Mississauga City Centre", "Mississauga City Centre", 12), ("Scarborough Toronto", "Scarborough", 10),
-       ("Vaughan", "Vaughan", 10), ("Markham", "Markham/Richmond Hill", 8), ("Richmond Hill", "Markham/Richmond Hill", 8)]
-COTTAGE = [("Blue Mountains", "Blue Mountains/Collingwood", 8), ("Collingwood", "Blue Mountains/Collingwood", 8),
-           ("Wasaga Beach", "Blue Mountains/Collingwood", 8), ("Huntsville Muskoka", "Muskoka", 6),
-           ("Bracebridge Muskoka", "Muskoka", 6), ("Gravenhurst Muskoka", "Muskoka", 6),
-           ("Innisfil", "Lake Simcoe", 6), ("Barrie", "Lake Simcoe", 6), ("Orillia", "Lake Simcoe", 6)]
-
-# segment: (Tier, Vertical label, search phrases)
-SEGMENTS = {
-    "str": ("1-PM", "V1 STR/MTR managers", ["Airbnb management", "short term rental management",
-                                            "vacation rental management", "Airbnb co-host"]),
-    "midterm": ("1-MTR", "V1 STR/MTR managers", ["corporate housing", "furnished rentals", "furnished executive suites"]),
-    "cottage": ("1-PM", "V1 STR/MTR managers", ["cottage rental management", "cottage rental company"]),
-    "residential": ("1-PM", "V2 Residential rental PMs", ["rental property management company", "residential property management"]),
-    "condo": ("1-PM", "V3 Condo management", ["condo management company", "condominium property management"]),
-    "builders": ("1-PM", "Reserve: builders", ["condo builder", "post construction cleaning general contractor"]),
-    "commercial": ("1-PM", "Outside focus", ["commercial property management", "facility management company"]),
-    "referral": ("Referral", "Referral", ["home staging company", "Airbnb interior design"]),
-}
-DEFAULT_SEGMENTS = ["str", "midterm", "residential", "condo"]
-COTTAGE_SEGMENTS = {"str", "midterm", "cottage"}  # cottage country is V1 only
+# Targeting (places, Area labels, Zone points, segments and search phrases) lives in
+# config/sourcing.json and is loaded by sourcing_config.py. Change it there, not here.
+import sys  # noqa: E402
+sys.path.insert(0, HERE)
+from sourcing_config import GTA, COTTAGE, SEGMENTS, DEFAULT_SEGMENTS, COTTAGE_SEGMENTS, VERTICAL_HINT  # noqa: E402,F401
 
 BAD_HOSTS = ("airbnb.", "vrbo.", "booking.com", "facebook.com", "instagram.com", "linkedin.com", "yelp.",
              "kijiji.", "google.", "linktr.ee")
@@ -372,7 +353,6 @@ HINT_WORDS = re.compile(r"manag|propert|realty|real estate|homes|rental|suites|s
 GENERIC_WORDS = re.compile(r"^(manag\w*|propert\w*|realty|real|estate|homes?|rentals?|suites|stays|condo\w*|living|group|"
                            r"apartments?|residen\w*|services?|services|holdings|investments?|canada|ontario|toronto|"
                            r"gta|inc|ltd|lp|corp|limited|and|of|pm|mgmt)$", re.I)
-VERTICAL_HINT = {"V1": "rental management", "V2": "property management", "V3": "condo management"}
 SKIP_NAME = re.compile(r"\(Airbnb host \d+\)|^\d{4,}\s*(ontario|canada)?\s*(inc|ltd|limited|corp)?\.?$", re.I)
 
 
