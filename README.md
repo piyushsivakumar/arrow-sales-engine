@@ -2,7 +2,7 @@
 
 The system that finds new customers for **Arrow Janitor Service** and emails them, one approved email at a time.
 
-It has two halves:
+It has three parts:
 
 1. **Lead sourcing** (`lead-sourcing/`, Python): finds property managers and rental operators on Google Maps,
    public registries and their own websites, and the right person to talk to at each one. It never sends anything.
@@ -10,6 +10,8 @@ It has two halves:
 2. **Outreach engine** (`apps-script/`, Google Apps Script): lives inside the Lead Tracker. Every 5 minutes it picks up
    new contacts, builds a personal first email from a template, waits for a person to approve it, sends a few a day
    from the outreach mailbox, follows up twice, and stops the moment someone replies.
+3. **Text engine** (`apps-script/Texts.js`): same sheet. Texts mobile numbers from the Arrow Android phone (SMS Gate app),
+   puts calls on a Call List, and runs the email + text + call waterfall. See `docs/text-engine-guide.md`.
 
 Everything about Arrow itself (names, domains, senders, areas, email wording, who we target) is in `config/`.
 The rest is generic and can be reused for another business by swapping `config/`.
@@ -33,6 +35,8 @@ The rest is generic and can be reused for another business by swapping `config/`
 - **Gmail** of the outreach mailbox sales@getarrowjanitorservice.com (sends as piyush@ and kiran@ aliases).
 - **Google Places API** (lead sourcing): needs `GOOGLE_PLACES_API_KEY`.
 - Optional paid tools for finding people: Hunter, Apollo, Lusha (keys in `.env.example`; skipped if blank).
+- **SMS Gate** (Android app, cloud mode) on the Arrow phone: sends texts. **Veriphone** (free) checks if a number is a mobile.
+- **SMS Backup & Restore** (Android app): saves the phone's texts and calls to Drive for the Phone Log.
 - Public data: City of Toronto open data, Inside Airbnb, town short-term rental registries.
 
 ## How to run it
@@ -44,7 +48,7 @@ You need Node.js (for tests and building) and Python 3 (for lead sourcing).
 ```
 npm test
 ```
-You should see "23 tests passed" and "Engine simulation passed". Nothing is sent; Gmail is faked.
+You should see "32 tests passed", "Engine simulation passed" and "Text engine simulation passed". Nothing is sent; Gmail, the phone app and Drive are faked.
 
 ### Update the live engine (only when the code or config changed)
 

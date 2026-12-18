@@ -1,0 +1,5 @@
+Template ID,Vertical,Segment,Text #,Body,Active (Y),Notes
+T-V1-OWN-1,V1,Owner-host,1,{hi} {sender} from Arrow Janitor Service in Barrie. {source_line} We clean rentals nearby and send a photo report after every turnover. {question|Who handles your cleans on busy weekends?} {website} Not for you? Text STOP.,Y,"Hosts with 1 or 2 licences. Question has a default, so no per-lead writing needed."
+T-V1-MGR-1,V1,Manager,1,{hi} {sender} from Arrow Janitor Service in Barrie. {source_line} {fact|}{question} We send a photo report after every clean. {website} Not for you? Text STOP.,Y,Managers on 3+ licences or STR companies. Question (and optional fact) written per lead.
+T-ANY-1,,,1,{hi} {sender} from Arrow Janitor Service. {source_line} {fact|}{question} {website} Not for you? Text STOP.,Y,"Any other vertical or segment (V2 rental managers, V3 condo managers)."
+T-ANY-2,,,2,{hi} {sender} from Arrow Janitor Service again. Happy to send a quick quote or answer any questions whenever it suits you. {website} Not for you? Text STOP.,Y,"Follow-up, sent automatically if text 1 gets no reply."

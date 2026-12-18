@@ -318,10 +318,170 @@ function pickSender_(senders, rule, activeCounts) {
   return senders.reduce((best, s) => n(s) < n(best) ? s : best, senders[0]);
 }
 
+
+// ===================== TEXTS (SMS) AND THE OUTREACH WATERFALL =====================
+// Settings for texts come from the "Outreach Settings" tab; Arrow's starting values are in config/texts.js.
+
+/** Any North American number -> "+1XXXXXXXXXX". Anything else -> ''. */
+function normPhone_(v) {
+  let d = String(v === undefined || v === null ? '' : v).replace(/[^\d]/g, '');
+  if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
+  if (d.length !== 10 || /^[01]/.test(d) || /^\d{3}[01]/.test(d)) return '';
+  return '+1' + d;
+}
+/** Toll-free area codes can't be told apart from their prefix by a lookup, but they are never texted. */
+function isTollFree_(phone) { return /^\+1(800|833|844|855|866|877|888)/.test(normPhone_(phone)); }
+
+/**
+ * Line type from a lookup answer. Returns Mobile | Landline | VoIP | Toll-free | Unknown.
+ * Understands Veriphone ({phone_type, carrier}) and Twilio Line Type Intelligence ({line_type_intelligence: {type}}).
+ * mobileCarriers: carrier-name patterns that only sell mobile service (used when the lookup can't say).
+ */
+function lineTypeFrom_(resp, mobileCarriers) {
+  const r = resp || {};
+  const lti = r.line_type_intelligence || {};
+  const t = String(lti.type || r.phone_type || r.type || '').toLowerCase().replace(/[\s-]/g, '_');
+  if (/toll_?free|tollfree/.test(t)) return 'Toll-free';
+  if (/^mobile$|^wireless$|^cellular$/.test(t)) return 'Mobile';
+  if (/voip/.test(t)) return /nonfixed/.test(t) ? 'Mobile' : 'VoIP'; // non-fixed VoIP (e.g. app numbers) can take texts
+  if (/^(fixed_line|landline|fixedline)$/.test(t)) return 'Landline';
+  const carrier = String(lti.carrier_name || r.carrier || '').toLowerCase();
+  if (carrier && (mobileCarriers || []).some(p => new RegExp(p, 'i').test(carrier))) return 'Mobile';
+  return 'Unknown';
+}
+
+/** 'stop' | 'wrong-number' | 'reply' for an incoming text. */
+function classifyText_(body) {
+  const t = String(body || '').toLowerCase().trim();
+  if (/^(stop|stopall|stop all|unsubscribe|cancel|end|quit|remove|opt ?out)\b[.!]*$/.test(t) ||
+      /\b(remove me|take me off|stop (texting|messaging|contacting)|don'?t (text|message|contact)|do not (text|message|contact)|no more (texts|messages)|leave me alone|lose this number)\b/.test(t)) return 'stop';
+  if (/\b(wrong number|wrong person|not (me|him|her)|who is this\?? wrong|no one by that name)\b/.test(t)) return 'wrong-number';
+  return 'reply';
+}
+
+/** GSM text = 160 characters per text, 153 per part when longer; anything else (emoji, curly quotes) = 70 / 67. */
+function smsSegments_(text) {
+  const s = String(text || '');
+  const gsm = /^[A-Za-z0-9 \r\n@£$¥èéùìòÇØøÅå_ÆæßÉ!"#%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà^{}\\\[~\]|€]*$/.test(s);
+  const one = gsm ? 160 : 70, part = gsm ? 153 : 67;
+  return s.length <= one ? 1 : Math.ceil(s.length / part);
+}
+/** Curly quotes and dashes make a text cost double: swap them for plain ones. */
+function plainText_(s) {
+  return String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...').replace(/[ \t]+/g, ' ').replace(/ *\n */g, ' ').trim();
+}
+
+/**
+ * Problems with a text before it can be approved or sent ([] = OK).
+ * opts: {maxChars, company, step}. CASL: every text names the business and has a way to opt out.
+ */
+function textProblems_(text, opts) {
+  const o = Object.assign({ maxChars: 300, company: CFG_.company, step: 1 }, opts || {});
+  const s = String(text || ''), out = [];
+  if (!s.trim()) return ['text is empty'];
+  if (/\[[^\]]*\]|\{[a-z_]+\}/i.test(s)) out.push('a [placeholder] is still in the text');
+  if (s.length > o.maxChars) out.push(s.length + ' characters (max ' + o.maxChars + ')');
+  if (s.toLowerCase().indexOf(String(o.company).toLowerCase()) === -1) out.push('text must name ' + o.company);
+  if (!/\bSTOP\b/.test(s)) out.push('text must say how to opt out (STOP)');
+  if (linkCount_(s) > 1) out.push(linkCount_(s) + ' links (max 1)');
+  if (/<[a-z][^>]*>/i.test(s)) out.push('HTML found');
+  return out;
+}
+
+/** Text templates: [{id, vertical, segment, step, body, active}]. Exact vertical+segment first, then blank = any. */
+function pickTextTemplate_(templates, vertical, segment, step) {
+  const pool = (templates || []).filter(t => t.active && Number(t.step) === Number(step));
+  const v = verticalKey_(vertical), sg = String(segment || '').toLowerCase();
+  const fits = t => (!t.vertical || verticalKey_(t.vertical) === v) && (!t.segment || t.segment.toLowerCase() === sg);
+  const score = t => (t.vertical ? 2 : 0) + (t.segment ? 1 : 0);
+  return pool.filter(fits).sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+/** Phone on the Do Not Contact list (column Phone), or the company blocked as a whole. dnc: [{company, email, phone}] */
+function isPhoneSuppressed_(phone, company, dnc) {
+  const p = normPhone_(phone), co = normCo_(company);
+  return (dnc || []).some(d => {
+    if (d.phone && normPhone_(d.phone) === p && p) return true;
+    return !d.email && !d.phone && !!co && normCo_(d.company) === co;
+  });
+}
+
+const CALL_RETRY_OUTCOMES = ['No answer', 'Voicemail', 'Call back later'];
+const CALL_OUTCOMES = ['Interested', 'Not interested', 'Call back later', 'Voicemail', 'No answer', 'Wrong number', 'Asked not to contact'];
+
+/**
+ * THE WATERFALL. Decides the next touch for one phone number.
+ * Email and text are first-touch channels; calls come after them (cold) or straight away (hot).
+ * s: { lineType, email: {status, firstAt, lastAt} or null, textsSent, lastTextAt, callsMade, lastCallAt, lastCallOutcome,
+ *      replied, optedOut, accountStatus, hot }
+ * cfg: { textAfterEmail, text2GapEmail, text2GapNoEmail, callAfter, call2Gap, retryDays, maxTexts, maxCalls }
+ * Returns { action: 'text'|'call'|'wait'|'stop'|'finish', step, due (Date|null), why }
+ */
+function nextTouch_(s, cfg, now) {
+  const c = Object.assign({ textAfterEmail: 1, text2GapEmail: 5, text2GapNoEmail: 4, callAfter: 2, call2Gap: 5, retryDays: 90, maxTexts: 2, maxCalls: 2 }, cfg || {});
+  const texts = Number(s.textsSent) || 0, calls = Number(s.callsMade) || 0;
+  const em = s.email || null;
+  const emStatus = em ? String(em.status || '') : '';
+  const live = ['Lead', 'Contacted', ''];
+  if (s.optedOut) return { action: 'stop', why: 'Opted out' };
+  if (s.hot && calls === 0) return { action: 'call', step: 1, due: now, why: 'Hot lead: call within the hour', hot: true };
+  if (s.replied) return { action: 'stop', why: 'Replied: a person takes over' };
+  if (live.indexOf(String(s.accountStatus || '')) === -1) return { action: 'stop', why: 'Account is ' + s.accountStatus };
+  if (['Replied', 'Unsubscribed'].indexOf(emStatus) !== -1) return { action: 'stop', why: emStatus === 'Replied' ? 'Replied by email: a person takes over' : 'Unsubscribed by email' };
+
+  const emailWaiting = ['Needs approval', 'Approved'].indexOf(emStatus) !== -1 && !em.firstAt;
+  const emailRunning = emStatus === 'In sequence';
+  const emailFirst = em && em.firstAt ? toDateL_(em.firstAt) : null;
+  const lineType = String(s.lineType || '');
+  if (!lineType || /^not checked$/i.test(lineType)) return { action: 'wait', why: 'Needs line check' };
+  // Unknown (lookup could not tell, or a text failed) is treated like a landline: calls only.
+  const mobile = lineType === 'Mobile';
+
+  if (mobile && texts < c.maxTexts) {
+    if (texts === 0) {
+      if (emailFirst) return { action: 'text', step: 1, due: addBusinessDays_(emailFirst, c.textAfterEmail), why: 'Text 1, the business day after email 1' };
+      if (emailWaiting) return { action: 'wait', why: 'Waiting for email 1 to go out first' };
+      return { action: 'text', step: 1, due: now, why: 'Text 1 (first touch: no email for this contact)' };
+    }
+    const gap = emailFirst ? c.text2GapEmail : c.text2GapNoEmail;
+    return { action: 'text', step: 2, due: addBusinessDays_(toDateL_(s.lastTextAt) || now, gap), why: 'Text 2 (follow-up)' };
+  }
+  if (emailWaiting || emailRunning) return { action: 'wait', why: 'Email sequence still running' };
+
+  if (calls < c.maxCalls) {
+    if (calls === 0) {
+      const last = [toDateL_(s.lastTextAt), em && em.lastAt ? toDateL_(em.lastAt) : null].filter(Boolean).sort((a, b) => b - a)[0];
+      return { action: 'call', step: 1, due: last ? addBusinessDays_(last, c.callAfter) : now,
+        why: last ? 'Call 1: no reply to email or text' : 'Call 1 (first touch: no mobile and no email)' };
+    }
+    if (CALL_RETRY_OUTCOMES.indexOf(String(s.lastCallOutcome || '')) !== -1)
+      return { action: 'call', step: 2, due: addBusinessDays_(toDateL_(s.lastCallAt) || now, c.call2Gap), why: 'Call 2: ' + s.lastCallOutcome + ' last time' };
+    if (!s.lastCallOutcome) return { action: 'wait', why: 'Waiting for the outcome of call ' + calls };
+  }
+  const retry = new Date((toDateL_(s.lastCallAt) || toDateL_(s.lastTextAt) || now).getTime() + c.retryDays * 86400000);
+  return { action: 'finish', due: retry, why: 'No response on any channel: try again with a new angle after ' + ymdL_(retry) };
+}
+function toDateL_(v) { if (v instanceof Date) return v; if (!v) return null; const d = new Date(v); return isNaN(d) ? null : d; }
+function ymdL_(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+/** What a call outcome means for the lead. */
+function callOutcomeEffect_(outcome) {
+  switch (String(outcome || '')) {
+    case 'Interested': return { stop: true, accountStatus: 'Prospect', next: 'Interested on the phone: book a meeting' };
+    case 'Not interested': return { stop: true, next: 'Not interested on the phone' };
+    case 'Asked not to contact': return { stop: true, dnc: true, next: 'Asked not to be contacted: on Do Not Contact' };
+    case 'Wrong number': return { stop: true, wrongNumber: true, next: 'Wrong number: find another contact' };
+    default: return { stop: false };
+  }
+}
+
 if (typeof module !== 'undefined') module.exports = {
   parseSenders_, findSender_, pickSender_, parseAreaOwners_, senderForAccount_,
   verticalKey_, areaPhrase_, areaRank_, caslProblem_, isSuppressed_, lineScore_, tidyLine_, fillTokens_,
   clause_, sentence_, greetingTokens_, tidySubject_,
   pickTemplate_, wordCount_, linkCount_, emailProblems_, classifyReply_, classifyBounce_, dailyCap_,
   pacedAllowance_, splitBudget_, addBusinessDays_, isSendDay_, isSkipDate_, orderFirsts_, breakerTripped_,
+  normPhone_, isTollFree_, lineTypeFrom_, classifyText_, smsSegments_, plainText_, textProblems_, pickTextTemplate_,
+  isPhoneSuppressed_, nextTouch_, callOutcomeEffect_, CALL_OUTCOMES, CALL_RETRY_OUTCOMES,
 };

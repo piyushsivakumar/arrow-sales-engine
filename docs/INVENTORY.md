@@ -7,6 +7,7 @@ Checked 2026-12-16. "Repo" = where it is now in this repository.
 | Part | Where it lives today | Repo | Status |
 |---|---|---|---|
 | Outreach engine (Apps Script) v1.6.1 | **Live:** Apps Script project bound to the Lead Tracker Google Sheet, runs as sales@getarrowjanitorservice.com with an every-5-minutes trigger. **Copies:** Drive "05 Tech and Outreach Tool/Outreach Engine/Code.gs (v1.6.1, paste into Apps Script)", project files `outreach-engine/` | `apps-script/` (generic code) + `config/brand.js`, `config/templates.js` (Arrow values) | Moved. The Drive copy and the project-files copy are byte-identical. The built `dist/Code.gs` gives the same settings, templates, guide text and behaviour (checked with the engine simulation). The live script itself was not read (it is inside the Sheet). |
+| Text engine (Apps Script) v1.0, in engine build v1.7.0 | New 2026-12-16. Built into the same `dist/Code.gs`; not yet pasted into the live script | `apps-script/Texts.js` + `config/texts.js`, guide `docs/text-engine-guide.md` | New |
 | Apps Script manifest (`appsscript.json`) | Same places | `apps-script/appsscript.json` | Moved |
 | Engine tests (Node) | project files `outreach-engine/tests/` | `tests/` | Moved; real lead names in examples replaced with invented ones |
 | Older engine versions | Drive files renamed "OLD ..." | not moved | History only; git history replaces them from now on |
@@ -54,4 +55,7 @@ Checked 2026-12-16. "Repo" = where it is now in this repository.
 - The Apps Script time trigger (Outreach > Turn on autopilot), owned by sales@.
 - Gmail labels Arrow/Replied, Arrow/Replied/<name>, Arrow/Unsubscribed (created by the engine).
 - Lead Tracker shared with sales@ as Editor.
+- Text engine: the Arrow Android phone with SMS Gate (cloud mode) and SMS Backup & Restore, its keys in Script Properties
+  (SMSGATE_USER, SMSGATE_PASS, VERIPHONE_KEY, optional TWILIO_SID/TWILIO_TOKEN, WEBHOOK_TOKEN), the web app deployment, and the
+  Texts autopilot trigger.
 - DNS for getarrowjanitorservice.com (MX, SPF, DKIM, DMARC) at Cloudflare.

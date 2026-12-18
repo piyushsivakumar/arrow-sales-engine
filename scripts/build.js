@@ -4,7 +4,7 @@
 // Order matters: config first (BRAND, templates), then the rules (Logic), then the engine.
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const FILES = ['config/brand.js', 'apps-script/Logic.js', 'config/templates.js', 'apps-script/Engine.js'];
+const FILES = ['config/brand.js', 'config/texts.js', 'apps-script/Logic.js', 'config/templates.js', 'apps-script/Engine.js', 'apps-script/Texts.js'];
 
 function build() {
   const version = (fs.readFileSync(path.join(root, 'apps-script/Engine.js'), 'utf8').match(/v\d+\.\d+(\.\d+)?/) || ['?'])[0];

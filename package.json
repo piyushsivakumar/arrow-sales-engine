@@ -1,10 +1,10 @@
 {
   "name": "arrow-sales-engine",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "description": "Cold-email outreach engine (Google Apps Script) and lead sourcing scripts for Arrow Janitor Service",
   "scripts": {
-    "test": "node tests/logic.test.js && node tests/engine.sim.js",
+    "test": "node tests/logic.test.js && node tests/engine.sim.js && node tests/texts.sim.js",
     "build": "node scripts/build.js"
   },
   "license": "UNLICENSED"

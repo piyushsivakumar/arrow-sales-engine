@@ -163,4 +163,121 @@ t('lead owner: account owner, then area, then fallback', () => {
   assert.equal(L.senderForAccount_(ss, 'Someone else', 'Toronto, outside hot spots', ao, 'Alternate', {}).first, 'Piyush');
   assert.equal(L.senderForAccount_(ss, '', 'Nowhere', ao, 'Alternate', { Piyush: 2 }).first, 'Kiran');
 });
+// ---------- Texts (SMS) and the waterfall ----------
+const { TEXT_CONFIG, DEFAULT_TEXT_TEMPLATES } = require('../config/texts.js');
+t('phones: normalise, toll-free', () => {
+  assert.equal(L.normPhone_('(705) 555-0182'), '+17055550182');
+  assert.equal(L.normPhone_('1-705-555-0182'), '+17055550182');
+  assert.equal(L.normPhone_('+1 705 555 0182 '), '+17055550182');
+  assert.equal(L.normPhone_('555-0182'), '');
+  assert.equal(L.normPhone_(''), '');
+  assert.equal(L.isTollFree_('1 (888) 555-0100'), true);
+  assert.equal(L.isTollFree_('705-555-0100'), false);
+});
+t('line type from Veriphone or Twilio answers', () => {
+  const mc = TEXT_CONFIG.mobileCarriers;
+  assert.equal(L.lineTypeFrom_({ phone_type: 'mobile' }, mc), 'Mobile');
+  assert.equal(L.lineTypeFrom_({ phone_type: 'fixed_line' }, mc), 'Landline');
+  assert.equal(L.lineTypeFrom_({ phone_type: 'toll_free' }, mc), 'Toll-free');
+  assert.equal(L.lineTypeFrom_({ phone_type: 'voip' }, mc), 'VoIP');
+  assert.equal(L.lineTypeFrom_({ line_type_intelligence: { type: 'nonFixedVoip' } }, mc), 'Mobile');
+  assert.equal(L.lineTypeFrom_({ line_type_intelligence: { type: 'landline' } }, mc), 'Landline');
+  // Canadian numbers often come back "fixed_line_or_mobile": the carrier name decides
+  assert.equal(L.lineTypeFrom_({ phone_type: 'fixed_line_or_mobile', carrier: 'Rogers Wireless' }, mc), 'Mobile');
+  assert.equal(L.lineTypeFrom_({ phone_type: 'fixed_line_or_mobile', carrier: 'Bell Canada' }, mc), 'Unknown');
+  assert.equal(L.lineTypeFrom_({}, mc), 'Unknown');
+});
+t('incoming texts: stop, wrong number, reply', () => {
+  ['STOP', 'stop.', 'Unsubscribe', 'please remove me', "Don't text me again", 'Stop texting me'].forEach(x => assert.equal(L.classifyText_(x), 'stop', x));
+  assert.equal(L.classifyText_('Wrong number'), 'wrong-number');
+  assert.equal(L.classifyText_('Sure, call me Friday'), 'reply');
+  assert.equal(L.classifyText_('Who is this?'), 'reply');
+  assert.equal(L.classifyText_("We don't stop cleaning on weekends, what's your rate?"), 'reply');
+});
+t('text size and plain characters', () => {
+  assert.equal(L.smsSegments_('a'.repeat(160)), 1);
+  assert.equal(L.smsSegments_('a'.repeat(161)), 2);
+  assert.equal(L.smsSegments_('a'.repeat(300)), 2);
+  assert.equal(L.smsSegments_('héllo \u2019'), 1); // short, even if not plain
+  assert.equal(L.smsSegments_('\u2019' + 'a'.repeat(80)), 2);
+  assert.equal(L.plainText_('It\u2019s \u201Cdone\u201D \u2014 ok\u2026'), 'It\'s "done" - ok...');
+});
+t('text rules (CASL: company name + STOP in every text)', () => {
+  const ok = 'Hi Sam, Kiran from Arrow Janitor Service in Barrie. Who handles your cleans? arrowjanitorservice.com Not for you? Text STOP.';
+  assert.deepEqual(L.textProblems_(ok, { company: 'Arrow Janitor Service' }), []);
+  assert.match(L.textProblems_(ok.replace('Text STOP.', ''), { company: 'Arrow Janitor Service' }).join(), /STOP/);
+  assert.match(L.textProblems_(ok.replace('Arrow Janitor Service', 'us'), { company: 'Arrow Janitor Service' }).join(), /must name/);
+  assert.match(L.textProblems_(ok + ' https://a.example https://b.example', { company: 'Arrow Janitor Service' }).join(), /links/);
+  assert.match(L.textProblems_('Hi [first], Arrow Janitor Service STOP', { company: 'Arrow Janitor Service' }).join(), /placeholder/);
+  assert.match(L.textProblems_(ok + ' ' + 'x'.repeat(300), { company: 'Arrow Janitor Service', maxChars: 300 }).join(), /characters/);
+  assert.deepEqual(L.textProblems_(''), ['text is empty']);
+});
+t('text templates: exact match beats wildcard; starter templates obey the rules', () => {
+  const tpl = DEFAULT_TEXT_TEMPLATES.map(r => ({ id: r[0], vertical: r[1], segment: r[2], step: r[3], body: r[4], active: /^y/i.test(r[5]) }));
+  assert.equal(L.pickTextTemplate_(tpl, 'V1 STR/MTR managers', 'Owner-host', 1).id, 'T-V1-OWN-1');
+  assert.equal(L.pickTextTemplate_(tpl, 'V1 STR/MTR managers', 'Manager', 1).id, 'T-V1-MGR-1');
+  assert.equal(L.pickTextTemplate_(tpl, 'V3 Condo management', 'Manager', 1).id, 'T-ANY-1');
+  assert.equal(L.pickTextTemplate_(tpl, 'V3 Condo management', '', 2).id, 'T-ANY-2');
+  assert.equal(L.pickTextTemplate_(tpl, 'V1', '', 3), null);
+  tpl.forEach(x => {
+    assert.match(x.body, /Arrow Janitor Service/, x.id);
+    assert.match(x.body, /Text STOP\.$/, x.id);
+  });
+});
+t('phone Do Not Contact', () => {
+  const dnc = [{ company: '', email: '', phone: '705-555-0101' }, { company: 'Blocked Co', email: '', phone: '' }];
+  assert.equal(L.isPhoneSuppressed_('+17055550101', 'Other', dnc), true);
+  assert.equal(L.isPhoneSuppressed_('7055550102', 'Blocked Co', dnc), true);
+  assert.equal(L.isPhoneSuppressed_('7055550102', 'Fine Co', dnc), false);
+});
+t('waterfall: email and text first, then calls', () => {
+  const mon = new Date(2030, 0, 7, 10); // Monday
+  const base = { lineType: 'Mobile', accountStatus: 'Lead', textsSent: 0, callsMade: 0 };
+  const W = (s, now) => L.nextTouch_(Object.assign({}, base, s), {}, now || mon);
+  const d = x => x.due.getDate();
+  // Stops
+  assert.equal(W({ optedOut: true }).action, 'stop');
+  assert.equal(W({ replied: true }).action, 'stop');
+  assert.equal(W({ accountStatus: 'Client' }).action, 'stop');
+  assert.equal(W({ email: { status: 'Replied' } }).action, 'stop');
+  // Hot leads (prospects, marketing leads) get a call right away, even before any text
+  let r = W({ hot: true }); assert.equal(r.action, 'call'); assert.equal(r.hot, true);
+  assert.equal(W({ hot: true, callsMade: 1, lastCallOutcome: 'Interested', replied: true }).action, 'stop');
+  // Line not checked yet
+  assert.equal(W({ lineType: 'Not checked' }).action, 'wait');
+  // Unknown line (lookup unsure, or a text failed): calls, never texts
+  assert.equal(W({ lineType: 'Unknown' }).action, 'call');
+  assert.equal(W({ lineType: 'Unknown', textsSent: 1, lastTextAt: mon }).action, 'call');
+  // Mobile, email 1 sent Monday -> text 1 Tuesday
+  r = W({ email: { status: 'In sequence', firstAt: mon, lastAt: mon } }); assert.equal(r.action, 'text'); assert.equal(r.step, 1); assert.equal(d(r), 8);
+  // Email still waiting for approval -> wait, so the email always lands first
+  assert.equal(W({ email: { status: 'Needs approval' } }).action, 'wait');
+  // No email at all -> text is the first touch, now
+  r = W({}); assert.equal(r.action, 'text'); assert.equal(r.due, mon);
+  // Text 2: 5 business days after text 1 when there is an email, 4 when text only
+  r = W({ textsSent: 1, lastTextAt: new Date(2030, 0, 8), email: { status: 'In sequence', firstAt: mon } }); assert.equal(r.step, 2); assert.equal(d(r), 15);
+  r = W({ textsSent: 1, lastTextAt: new Date(2030, 0, 8) }); assert.equal(r.step, 2); assert.equal(d(r), 14);
+  // Both texts sent but the email sequence is still going -> wait
+  assert.equal(W({ textsSent: 2, lastTextAt: mon, email: { status: 'In sequence', firstAt: mon, lastAt: mon } }).action, 'wait');
+  // Everything sent, no reply -> call 1, 2 business days after the last touch (Fri 18th -> Tue 22nd)
+  r = W({ textsSent: 2, lastTextAt: new Date(2030, 0, 15), email: { status: 'Finished', firstAt: mon, lastAt: new Date(2030, 0, 18) } });
+  assert.equal(r.action, 'call'); assert.equal(r.step, 1); assert.equal(d(r), 22);
+  // Landline with no email: call is the only channel, so call now
+  r = W({ lineType: 'Landline' }); assert.equal(r.action, 'call'); assert.equal(r.due, mon);
+  // Landline with an email running: wait for the email sequence
+  assert.equal(W({ lineType: 'Landline', email: { status: 'In sequence', firstAt: mon } }).action, 'wait');
+  // Call 2 only after no answer / voicemail / call back later
+  r = W({ lineType: 'Landline', callsMade: 1, lastCallAt: mon, lastCallOutcome: 'Voicemail' }); assert.equal(r.step, 2); assert.equal(d(r), 14);
+  assert.equal(W({ lineType: 'Landline', callsMade: 1, lastCallAt: mon }).action, 'wait');
+  // Out of channels -> finish, retry in 90 days
+  r = W({ lineType: 'Landline', callsMade: 2, lastCallAt: mon, lastCallOutcome: 'No answer' }); assert.equal(r.action, 'finish');
+  assert.equal(Math.round((r.due - mon) / 86400000), 90);
+});
+t('call outcomes', () => {
+  assert.equal(L.callOutcomeEffect_('Interested').accountStatus, 'Prospect');
+  assert.equal(L.callOutcomeEffect_('Asked not to contact').dnc, true);
+  assert.equal(L.callOutcomeEffect_('Wrong number').wrongNumber, true);
+  assert.equal(L.callOutcomeEffect_('Voicemail').stop, false);
+  L.CALL_RETRY_OUTCOMES.forEach(o => assert(L.CALL_OUTCOMES.indexOf(o) !== -1));
+});
 console.log(n + ' tests passed');
