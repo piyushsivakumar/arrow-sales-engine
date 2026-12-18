@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.7.0 (adds the Texts menu: SMS outreach and the call waterfall live in Texts.js)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.8.0 (separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
@@ -53,11 +53,14 @@ const BASE_SETTINGS = [
   ['Lead Tracker ID', '', 'Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.'],
   ['Test mode', 'Yes', 'Yes = every email goes to this mailbox instead of the contact. Set No to go live.'],
   ['Sending paused', 'No', 'Set to Yes automatically when too many emails bounce. Follow-ups and reply checks keep running.'],
-  ['Daily cap', '35', 'Most emails a day from this mailbox, first emails plus follow-ups. Project rule: 30 to 40.'],
+  ['Daily cap', '35', 'Most FIRST emails a day, once the ramp reaches it.'],
+  ['Max emails per day (total)', '40', 'Hard ceiling for first emails plus follow-ups together. Never above 40 (project rule: 30 to 40 per mailbox). When reached, follow-ups go first.'],
   ['Warm-up ramp', 'Yes', 'Start low and add a few each sending day until the cap.'],
   ['Ramp start per day', '10', ''],
   ['Ramp increase per day', '5', ''],
-  ['Follow-up reserve', '5', 'Slots kept for follow-ups each day until late in the window.'],
+  ['Follow-up start per day', '10', 'Follow-ups have their own daily quota, separate from first emails. Quota on the first live sending day.'],
+  ['Follow-up increase per day', '1', 'Added to the follow-up quota each sending day, so it grows slowly.'],
+  ['Follow-up max per day', '20', 'The follow-up quota never goes above this. Follow-ups over the quota wait for the next sending day, oldest first.'],
   ['Send days', 'Mon-Fri', 'e.g. Mon-Fri or Tue,Wed,Thu'],
   ['Skip dates', '', 'No sending on these dates (holidays). Ranges use two dots: 2026-12-24..2027-01-01.'],
   ['Send window start', '08:30', 'Local time (see BRAND.timeZone).'],
@@ -241,8 +244,9 @@ function cfg_() {
     testMode: yes('Test mode') || m['Test mode'] === undefined,
     paused: yes('Sending paused'),
     cap: Math.min(num('Daily cap', 35), 40),
+    totalMax: Math.min(num('Max emails per day (total)', 40), 40),
     warmup: yes('Warm-up ramp'), rampStart: num('Ramp start per day', 10), rampStep: num('Ramp increase per day', 5),
-    reserve: num('Follow-up reserve', 5),
+    fuStart: num('Follow-up start per day', 10), fuStep: num('Follow-up increase per day', 1), fuMax: num('Follow-up max per day', 20),
     sendDays: String(m['Send days'] || 'Mon-Fri'),
     skip: String(m['Skip dates'] || ''),
     winStart: hm('Send window start', '08:30'), winEnd: hm('Send window end', '16:30'),
@@ -474,16 +478,21 @@ function sendDue_(c, lt, now) {
   const qs = queue_(), rows = qs.rows, today = ymd_(now);
   if (!c.testMode) resetTestRows_(qs);
   const sentTodayRows = rows.filter(r => r[Q.LAST_AT - 1] instanceof Date && ymd_(r[Q.LAST_AT - 1]) === today);
+  const firstsToday = sentTodayRows.filter(r => r[Q.FIRST_AT - 1] instanceof Date && ymd_(r[Q.FIRST_AT - 1]) === today).length;
+  const fuToday = sentTodayRows.length - firstsToday;
   const props = PropertiesService.getScriptProperties();
   const liveDays = JSON.parse(props.getProperty('liveDays') || '[]');
-  const cap = dailyCap_(liveDays.filter(d => d !== today).length, { cap: c.cap, warmup: c.warmup, start: c.rampStart, step: c.rampStep });
-  let allowance = pacedAllowance_(nowMin, c.winStart, c.winEnd, cap, sentTodayRows.length, c.perRun);
-  if (!allowance || MailApp.getRemainingDailyQuota() < 1) return;
+  const daysBefore = liveDays.filter(d => d !== today).length;
+  const firstCap = dailyCap_(daysBefore, { cap: c.cap, warmup: c.warmup, start: c.rampStart, step: c.rampStep });
+  const fuCap = followupCap_(daysBefore, { start: c.fuStart, step: c.fuStep, max: c.fuMax });
 
+  // Due follow-ups, oldest due date first, so a backlog clears in order.
   const due = rows.map((r, i) => ({ r, i })).filter(o => o.r[Q.STATUS - 1] === 'In sequence' &&
-    Number(o.r[Q.STEP - 1]) < 1 + c.followups && toDate_(o.r[Q.NEXT - 1]) && toDate_(o.r[Q.NEXT - 1]) <= now);
-  const lateInWindow = (c.winEnd - nowMin) < 60; // last hour: unused follow-up reserve goes to first emails
-  const split = splitBudget_(cap, sentTodayRows.length, due.length, lateInWindow ? 0 : c.reserve);
+    Number(o.r[Q.STEP - 1]) < 1 + c.followups && toDate_(o.r[Q.NEXT - 1]) && toDate_(o.r[Q.NEXT - 1]) <= now)
+    .sort((a, b) => toDate_(a.r[Q.NEXT - 1]) - toDate_(b.r[Q.NEXT - 1]));
+  const split = dayPlan_({ firstCap, fuCap, total: c.totalMax, firstsToday, fuToday, fuDue: due.length });
+  let allowance = pacedAllowance_(nowMin, c.winStart, c.winEnd, split.target, sentTodayRows.length, c.perRun);
+  if (!allowance || MailApp.getRemainingDailyQuota() < 1) return;
 
   // Follow-ups first.
   for (const o of due.slice(0, Math.min(allowance, split.followups))) {
@@ -753,16 +762,23 @@ function bumpStat_(d, k) {
 function writeDashboard() {
   const c = cfg_(), rows = queue_().rows, now = new Date(), today = ymd_(now);
   const liveDays = JSON.parse(PropertiesService.getScriptProperties().getProperty('liveDays') || '[]');
-  const cap = dailyCap_(liveDays.filter(d => d !== today).length, { cap: c.cap, warmup: c.warmup, start: c.rampStart, step: c.rampStep });
+  const daysBefore = liveDays.filter(d => d !== today).length;
+  const cap = dailyCap_(daysBefore, { cap: c.cap, warmup: c.warmup, start: c.rampStart, step: c.rampStep });
+  const fuCap = followupCap_(daysBefore, { start: c.fuStart, step: c.fuStep, max: c.fuMax });
   const count = st => rows.filter(r => r[Q.STATUS - 1] === st).length;
-  const sentToday = rows.filter(r => r[Q.LAST_AT - 1] instanceof Date && ymd_(r[Q.LAST_AT - 1]) === today).length;
+  const todayRows = rows.filter(r => r[Q.LAST_AT - 1] instanceof Date && ymd_(r[Q.LAST_AT - 1]) === today);
+  const sentToday = todayRows.filter(r => r[Q.FIRST_AT - 1] instanceof Date && ymd_(r[Q.FIRST_AT - 1]) === today).length;
+  const fuSentToday = todayRows.length - sentToday;
+  const fuWaiting = rows.filter(r => r[Q.STATUS - 1] === 'In sequence' && Number(r[Q.STEP - 1]) < 1 + c.followups &&
+    toDate_(r[Q.NEXT - 1]) && toDate_(r[Q.NEXT - 1]) <= now).length;
   const out = [
     [BRAND.shortName + ' Outreach Engine', 'Updated ' + Utilities.formatDate(now, BRAND.timeZone, 'EEE MMM d, HH:mm'), ''],
     ['Mode', c.testMode ? 'TEST (everything goes to ' + c.me + ')' : 'Live', ''],
     ['Mailbox check', mailboxProblem_(c) || 'OK', ''],
     ['Sending paused', c.paused ? 'YES: see Event Log, then Outreach > Resume' : 'No', ''],
     ['Autopilot', ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'runEngine') ? 'On' : 'Off', ''],
-    ['Sent today', sentToday + ' of ' + cap, c.warmup && cap < c.cap ? 'Warm-up ramp: cap rises each sending day' : ''],
+    ['Sent today', sentToday + ' of ' + cap, c.warmup && cap < c.cap ? 'First emails. Warm-up ramp: cap rises each sending day' : 'First emails'],
+    ['Follow-ups today', fuSentToday + ' of ' + fuCap, fuWaiting ? fuWaiting + ' due and waiting' : 'None waiting'],
     ['', '', ''],
     ['Queue', 'Contacts', ''],
   ];

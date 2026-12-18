@@ -16,6 +16,9 @@ The fixed template wording is in `config/templates.js`. The engine enforces the 
 - Do Not Contact is checked before every send. A "stop" reply adds the address to it at once.
 - Sequence: email 1, follow-up after 4 business days, break-up email 6 business days later, all in one thread.
   Any reply stops the engine; a human takes over.
+- Daily volume (Piyush 2026-12-15 and 2026-12-18): first emails 10 on Mon 14 Dec, +2 each sending day, up to 35.
+  Follow-ups have their own quota: 10 on day 1, +1 a day, max 20; extras wait, oldest first.
+  Hard ceiling 40 emails a day in total; when it bites, follow-ups go first.
 
 ## How a first email is built (v2 templates, 2026-12-14)
 

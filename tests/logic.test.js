@@ -12,7 +12,16 @@ t('Arrow ramp: 10 on day 1, then +2 each sending day, capped at Daily cap', () =
 });
 t('vertical key', () => { assert.equal(L.verticalKey_('V1 STR/MTR managers'), 'V1'); assert.equal(L.verticalKey_('V3 Condo'), 'V3'); assert.equal(L.verticalKey_(''), ''); });
 t('area phrase', () => { assert.equal(L.areaPhrase_('Multi-area GTA'), 'the GTA'); assert.equal(L.areaPhrase_('Downtown Toronto'), 'downtown Toronto'); assert.equal(L.areaPhrase_('Muskoka'), 'Muskoka'); assert.equal(L.areaPhrase_(''), 'the GTA'); });
-t('area rank', () => { assert(L.areaRank_('Downtown Toronto') < L.areaRank_('Vaughan')); assert(L.areaRank_('Vaughan') < L.areaRank_('Muskoka')); });
+t('area rank: Barrie first, then cottage, then downtown, then wider GTA (Piyush 2026-12-18)', () => {
+  const order = ['Lake Simcoe', 'Blue Mountains/Collingwood', 'Muskoka', 'Downtown Toronto', 'North York', 'Vaughan', 'Multi-area GTA'];
+  for (let i = 1; i < order.length; i++) assert(L.areaRank_(order[i - 1]) < L.areaRank_(order[i]), order[i - 1] + ' before ' + order[i]);
+  assert(L.areaRank_('Toronto, outside hot spots') < L.areaRank_('Outside target'));
+});
+t('send order: area first, then score', () => {
+  const c = (id, area, score) => ({ id, area, score, vertical: 'V1', accountId: id, domain: id });
+  const picks = L.orderFirsts_([c('a', 'Downtown Toronto', 90), c('b', 'Lake Simcoe', 40), c('d', 'Lake Simcoe', 60), c('e', 'Muskoka', 99)], [], 4);
+  assert.deepEqual(picks.map(p => p.id), ['d', 'b', 'e', 'a']);
+});
 t('CASL', () => {
   assert.equal(L.caslProblem_('a@b.ca', 'Published on company website', 'https://b.ca/contact'), '');
   assert.match(L.caslProblem_('a@b.ca', 'Published on company website', ''), /no URL/);
@@ -81,10 +90,18 @@ t('pacing spreads sends across the window', () => {
   assert.equal(sent, 35); assert(maxRun <= 2);
 });
 t('budget split puts follow-ups first', () => {
-  assert.deepEqual(L.splitBudget_(35, 0, 4, 5), { followups: 4, firsts: 30 });
-  assert.deepEqual(L.splitBudget_(35, 30, 10, 5), { followups: 5, firsts: 0 });
-  assert.deepEqual(L.splitBudget_(35, 0, 0, 5), { followups: 0, firsts: 30 });
-  assert.deepEqual(L.splitBudget_(35, 0, 0, 0), { followups: 0, firsts: 35 });
+  // follow-ups have their own quota: 10, +1 a day, max 20
+  assert.deepEqual([0, 1, 5, 9, 10, 30].map(d => L.followupCap_(d, { start: 10, step: 1, max: 20 })), [10, 11, 15, 19, 20, 20]);
+  // Fri 18 Dec style day: 18 first emails allowed, 10 follow-ups due, quota 14: both fit, firsts not reduced
+  assert.deepEqual(L.dayPlan_({ firstCap: 18, fuCap: 14, total: 40, firstsToday: 0, fuToday: 0, fuDue: 10 }), { followups: 10, firsts: 18, target: 28 });
+  // backlog of 50 follow-ups: only the quota goes today
+  assert.equal(L.dayPlan_({ firstCap: 20, fuCap: 15, total: 40, firstsToday: 0, fuToday: 0, fuDue: 50 }).followups, 15);
+  // ceiling of 40 total: follow-ups first, first emails give way
+  assert.deepEqual(L.dayPlan_({ firstCap: 35, fuCap: 20, total: 40, firstsToday: 0, fuToday: 0, fuDue: 30 }), { followups: 20, firsts: 20, target: 40 });
+  // a total setting above 40 is clamped to 40
+  assert.equal(L.dayPlan_({ firstCap: 35, fuCap: 20, total: 60, firstsToday: 0, fuToday: 0, fuDue: 30 }).target, 40);
+  // part-way through the day
+  assert.deepEqual(L.dayPlan_({ firstCap: 18, fuCap: 14, total: 40, firstsToday: 6, fuToday: 10, fuDue: 0 }), { followups: 0, firsts: 12, target: 28 });
 });
 t('business days', () => {
   const fri = new Date(2026, 11, 11, 9, 0); // Fri Dec 11 2026
