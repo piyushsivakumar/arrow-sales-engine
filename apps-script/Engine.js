@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.6.1 (personalised template tokens; senders match by alias)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.7.0 (separate follow-up quota; area-first send order)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
