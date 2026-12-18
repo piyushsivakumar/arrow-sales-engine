@@ -1,0 +1,23 @@
+name: Test
+# Runs on every push and pull request. Needs no secrets and never touches Google.
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run tests
+        run: npm test
+      - name: Build dist/Code.gs
+        run: npm run build
+      - name: Python scripts load
+        run: |
+          pip install requests pandas
+          cd lead-sourcing && python3 maps_and_websites.py --help > /dev/null && python3 decision_makers.py --help > /dev/null
