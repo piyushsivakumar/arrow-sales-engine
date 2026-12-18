@@ -17,4 +17,4 @@ No passwords or keys belong in this repo. This file only says which accounts exi
 Each sender alias must be added in the sales@ Gmail under Settings > Accounts > Send mail as,
 or the engine holds that sender's rows.
 
-Volume: 30 to 40 emails a day in total from the one mailbox (both aliases share it), with a warm-up ramp.
+Volume: never more than 40 emails a day in total from the one mailbox (both aliases share it). First emails and follow-ups each have their own ramp; see `email-rules.md`.

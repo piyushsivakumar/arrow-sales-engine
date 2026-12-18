@@ -29,9 +29,9 @@ Reserve vertical: builders and post-construction. Not now: small business and cl
 
 Outside these areas: do not source or contact for now.
 
-Open point: on 2026-12-14 Piyush set a different order for the **website and marketing**
-(Barrie, then cottage country near Barrie, then downtown Toronto, then wider GTA). The outreach
-send order above has not been changed to match. Ask before changing `areaOrder`.
+**Email send order (Piyush 2026-12-18):** Barrie / Lake Simcoe first, then cottage country near Barrie
+(Blue Mountains/Collingwood, Muskoka), then downtown Toronto, then the wider GTA. Within an area, higher scores go first.
+This matches the website and marketing order he set on 2026-12-14. Lead sourcing effort (table above) is unchanged.
 
 ## Who meets which leads (area owners)
 

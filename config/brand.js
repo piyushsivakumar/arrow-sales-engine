@@ -32,7 +32,10 @@ const BRAND = {
     // (12, 14, 16 ...) until Daily cap. First emails and follow-ups count together.
     'Ramp start per day': ['10', 'Emails on the first live sending day (Mon 2026-12-14). Cap each day = this + increase x live sending days before today.'],
     'Ramp increase per day': ['2', 'Grow by 2 a day (10 on Dec 14, 12 on Dec 15, 14 on Dec 16...). Counts first emails and follow-ups together. Stops rising at Daily cap.'],
-    'Follow-up reserve': ['0', 'Slots kept for follow-ups until the last hour of the window. 0 = follow-ups and first emails share the day\'s number; follow-ups still go first.'],
+    // Piyush 2026-12-18: follow-ups get their own quota (not counted in the first-email number), growing slowly.
+    'Follow-up start per day': ['10', 'Follow-ups have their own daily quota, separate from first emails. 10 on the first live day (Mon 2026-12-14).'],
+    'Follow-up increase per day': ['1', '+1 each sending day (Mon 21 Dec = 15), so it never balloons.'],
+    'Follow-up max per day': ['20', 'The follow-up quota stops at 20. Extra follow-ups wait for the next sending day, oldest first.'],
   },
 
   // Live values (2026-12-16) that are typed into the sheet by hand, kept here for reference:
@@ -54,9 +57,11 @@ const BRAND = {
   ],
   defaultAreaPhrase: 'the GTA',
 
-  // Send order by area: earlier = denser = sent first (Drive doc "Current Targeting Decisions").
-  areaOrder: ['downtown', 'north york', 'mississauga', 'scarborough', 'vaughan', 'markham|richmond hill',
-    'multi|gta', 'blue mountain|collingwood|wasaga', 'muskoka', 'simcoe|innisfil|barrie|orillia'],
+  // Send order (Piyush 2026-12-18): Barrie first, then cottage country near Barrie, then downtown Toronto,
+  // then the wider GTA. 'area' = area decides first, score breaks ties. 'score' = score first, area breaks ties.
+  sendOrder: 'area',
+  areaOrder: ['simcoe|innisfil|barrie|orillia', 'blue mountain|collingwood|wasaga', 'muskoka',
+    'downtown', 'north york', 'mississauga', 'scarborough', 'vaughan', 'markham|richmond hill', 'multi|gta|toronto'],
 
   // Capitalised words that do NOT make a personal line "specific" (too common in this market).
   genericWords: ['GTA', 'Toronto', 'Ontario', 'Canada', 'Airbnb', 'VRBO', 'STR', 'STRs'],

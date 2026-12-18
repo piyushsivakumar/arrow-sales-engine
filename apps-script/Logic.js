@@ -212,11 +212,28 @@ function pacedAllowance_(nowMin, startMin, endMin, cap, sentToday, perTick) {
   return Math.max(0, Math.min(perTick || 2, shouldHaveSent - sentToday));
 }
 /** Split today's cap between follow-ups due and first emails; follow-ups always go first. */
-function splitBudget_(cap, sentToday, followupsDue, reserveMin) {
-  const left = Math.max(0, cap - sentToday);
-  const fu = Math.min(left, followupsDue);
-  const keep = Math.max(0, Math.min(left - fu, (reserveMin || 0) - fu));
-  return { followups: fu, firsts: Math.max(0, left - fu - keep) };
+/**
+ * Follow-up quota for the day: its own slow ramp, separate from first emails (Piyush 2026-12-18),
+ * so follow-ups never eat into the first-email number and never jump too fast.
+ * cfg: { start, step, max }. Follow-ups over the quota wait for the next sending day, oldest first.
+ */
+function followupCap_(sendingDaysSoFar, cfg) {
+  const n = (v, d) => (v === undefined || v === null || v === '' || isNaN(Number(v))) ? d : Number(v);
+  const max = Math.max(0, n(cfg.max, 20));
+  return Math.min(max, Math.max(0, n(cfg.start, 10)) + Math.max(0, n(cfg.step, 1)) * Math.max(0, sendingDaysSoFar));
+}
+/**
+ * Today's plan. firstCap and fuCap are the two daily quotas; total is the hard ceiling for the mailbox
+ * (project rule: never above 40). Follow-ups are served first, so when the ceiling bites, first emails give way.
+ * Returns how many more of each may go out today, and the day's target (used to pace sends across the window).
+ */
+function dayPlan_(o) {
+  const total = Math.min(Number(o.total) || 40, 40);
+  const roomTotal = Math.max(0, total - o.firstsToday - o.fuToday);
+  const followups = Math.min(Math.max(0, o.fuCap - o.fuToday), Math.max(0, o.fuDue), roomTotal);
+  const firsts = Math.min(Math.max(0, o.firstCap - o.firstsToday), roomTotal - followups);
+  const target = Math.min(total, o.firstsToday + o.fuToday + followups + Math.max(0, o.firstCap - o.firstsToday));
+  return { followups, firsts, target };
 }
 
 /** Add n business days (Mon-Fri) to a Date. Returns a new Date at the same clock time. */
@@ -258,7 +275,10 @@ function orderFirsts_(cands, sentToday, limit) {
     if (s.accountId) usedAcc[s.accountId] = 1;
     if (s.domain) usedDom[s.domain] = 1;
   });
-  const pool = cands.slice().sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || areaRank_(a.area) - areaRank_(b.area));
+  // Send order: by area first (config sendOrder 'area'), or by score first with area as the tie-break.
+  const byScore = (a, b) => (Number(b.score) || 0) - (Number(a.score) || 0);
+  const byArea = (a, b) => areaRank_(a.area) - areaRank_(b.area);
+  const pool = cands.slice().sort(CFG_.sendOrder === 'area' ? (a, b) => byArea(a, b) || byScore(a, b) : (a, b) => byScore(a, b) || byArea(a, b));
   const out = [], taken = new Set();
   while (out.length < limit) {
     const ok = pool.filter(c => !taken.has(c) && !(c.accountId && usedAcc[c.accountId]) && !(c.domain && usedDom[c.domain]));
@@ -323,5 +343,5 @@ if (typeof module !== 'undefined') module.exports = {
   verticalKey_, areaPhrase_, areaRank_, caslProblem_, isSuppressed_, lineScore_, tidyLine_, fillTokens_,
   clause_, sentence_, greetingTokens_, tidySubject_,
   pickTemplate_, wordCount_, linkCount_, emailProblems_, classifyReply_, classifyBounce_, dailyCap_,
-  pacedAllowance_, splitBudget_, addBusinessDays_, isSendDay_, isSkipDate_, orderFirsts_, breakerTripped_,
+  pacedAllowance_, followupCap_, dayPlan_, addBusinessDays_, isSendDay_, isSkipDate_, orderFirsts_, breakerTripped_,
 };
