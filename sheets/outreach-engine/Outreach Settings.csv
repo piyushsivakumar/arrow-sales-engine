@@ -8,11 +8,14 @@ Mailing address,,CASL: a real mailing address for Arrow Janitor Service. Require
 Lead Tracker ID,,Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.
 Test mode,Yes,Yes = every email goes to this mailbox instead of the contact. Set No to go live.
 Sending paused,No,Set to Yes automatically when too many emails bounce. Follow-ups and reply checks keep running.
-Daily cap,35,"Most emails a day from this mailbox, first emails plus follow-ups. Project rule: 30 to 40."
+Daily cap,35,"Most FIRST emails a day, once the ramp reaches it."
+Max emails per day (total),40,"Hard ceiling for first emails plus follow-ups together. Never above 40 (project rule: 30 to 40 per mailbox). When reached, follow-ups go first."
 Warm-up ramp,Yes,Start low and add a few each sending day until the cap.
 Ramp start per day,10,Emails on the first live sending day (Mon 2026-12-14). Cap each day = this + increase x live sending days before today.
 Ramp increase per day,2,"Grow by 2 a day (10 on Dec 14, 12 on Dec 15, 14 on Dec 16...). Counts first emails and follow-ups together. Stops rising at Daily cap."
-Follow-up reserve,0,Slots kept for follow-ups until the last hour of the window. 0 = follow-ups and first emails share the day's number; follow-ups still go first.
+Follow-up start per day,10,"Follow-ups have their own daily quota, separate from first emails. 10 on the first live day (Mon 2026-12-14)."
+Follow-up increase per day,1,"+1 each sending day (Mon 21 Dec = 15), so it never balloons."
+Follow-up max per day,20,"The follow-up quota stops at 20. Extra follow-ups wait for the next sending day, oldest first."
 Send days,Mon-Fri,"e.g. Mon-Fri or Tue,Wed,Thu"
 Skip dates,"2026-12-24..2027-01-01, 2027-02-15, 2027-04-02, 2027-05-24",No sending on these dates (holidays). Ranges use two dots: 2026-12-24..2027-01-01.
 Send window start,08:30,Toronto time.
