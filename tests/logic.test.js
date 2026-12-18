@@ -4,6 +4,12 @@ const L = require('../apps-script/Logic.js');
 const { DEFAULT_TEMPLATES } = require('../config/templates.js');
 let n = 0; const t = (name, fn) => { fn(); n++; };
 
+t('Arrow ramp: 10 on day 1, then +2 each sending day, capped at Daily cap', () => {
+  const { BRAND } = require('../config/brand.js');
+  const cfg = { cap: 35, warmup: true, start: BRAND.settings['Ramp start per day'][0], step: BRAND.settings['Ramp increase per day'][0] };
+  assert.deepEqual([0, 1, 2, 3].map(d => L.dailyCap_(d, cfg)), [10, 12, 14, 16]);
+  assert.equal(L.dailyCap_(20, cfg), 35);
+});
 t('vertical key', () => { assert.equal(L.verticalKey_('V1 STR/MTR managers'), 'V1'); assert.equal(L.verticalKey_('V3 Condo'), 'V3'); assert.equal(L.verticalKey_(''), ''); });
 t('area phrase', () => { assert.equal(L.areaPhrase_('Multi-area GTA'), 'the GTA'); assert.equal(L.areaPhrase_('Downtown Toronto'), 'downtown Toronto'); assert.equal(L.areaPhrase_('Muskoka'), 'Muskoka'); assert.equal(L.areaPhrase_(''), 'the GTA'); });
 t('area rank', () => { assert(L.areaRank_('Downtown Toronto') < L.areaRank_('Vaughan')); assert(L.areaRank_('Vaughan') < L.areaRank_('Muskoka')); });

@@ -35,8 +35,8 @@ Created inside the Lead Tracker by **Outreach > 1. Set up or repair the sheet**:
 | Outreach Guide | text from `config/brand.js` `guideText` |
 
 Live settings (2026-12-16) differ from the starting values in a few places, on purpose:
-Test mode = No, Ramp start per day = 12, Ramp increase per day = 0, Follow-up reserve = 0 (first live weeks),
-Sending domain and Mailing address filled in. The sheet always wins.
+Test mode = No, Sending domain and Mailing address filled in. (Ramp 10 + 2 a day and Follow-up reserve 0
+match the sheet since 2026-12-15.) The sheet always wins.
 
 ## Rebuilding the tracker from scratch
 
