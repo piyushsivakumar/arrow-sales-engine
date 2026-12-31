@@ -57,6 +57,10 @@ const BRAND = {
   ],
   defaultAreaPhrase: 'the GTA',
 
+  // Decision makers first (Piyush 2026-12-26): no shared mailbox (info@) gets a first email while an approved
+  // decision maker email can still go that day. sendOrder below then decides the order inside each group.
+  decisionMakersFirst: true,
+
   // Send order (Piyush 2026-12-18): Barrie first, then cottage country near Barrie, then downtown Toronto,
   // then the wider GTA. 'area' = area decides first, score breaks ties. 'score' = score first, area breaks ties.
   sendOrder: 'area',

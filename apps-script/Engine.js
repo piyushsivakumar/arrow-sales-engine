@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.8.0 (separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.9.0 (decision makers before shared mailboxes; separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
@@ -39,7 +39,7 @@ const TPL_HEADER = ['Template ID', 'Vertical', 'Email #', 'Subject', 'Body', 'Ac
 
 // Lead Tracker columns (1-based). Accounts R and W are formulas: never written.
 const ACC = { ID: 1, NAME: 2, DOMAIN: 3, CITIES: 6, HOOK: 17, SCORE: 23, STATUS: 24, OWNER: 25, NEXT: 26, NEXT_DATE: 27, VERT: 29, AREA: 30 };
-const CON = { ID: 1, AID: 2, FIRST: 4, LAST: 5, TITLE: 6, EMAIL: 8, BASIS: 9, SRC: 10, CHECK: 12, LINE: 15,
+const CON = { ID: 1, AID: 2, FIRST: 4, SURNAME: 5, TITLE: 6, ROLE: 7, EMAIL: 8, BASIS: 9, SRC: 10, CHECK: 12, LINE: 15,
   PRIORITY: 17, STATUS: 18, SENT: 19, LAST: 20, NEXT: 21, TPL: 22, NOTE: 23, WIDTH: 25 };
 
 // Generic starting values for the "Outreach Settings" tab. config/brand.js (BRAND.settings) overrides value and/or note.
@@ -358,6 +358,11 @@ function firstEmptyRow_(sh, col) {
 }
 
 // ===================== IMPORT =====================
+/** 0 for a decision maker's own address, 1 for a shared mailbox. All 0 when the brand config has decisionMakersFirst off. */
+function directRank_(r) {
+  if (!BRAND.decisionMakersFirst) return 0;
+  return isDirectContact_({ first: r[CON.FIRST - 1], last: r[CON.SURNAME - 1], title: r[CON.TITLE - 1], role: r[CON.ROLE - 1], email: r[CON.EMAIL - 1] }) ? 0 : 1;
+}
 const ACTIVE = ['Needs approval', 'Approved', 'Held', 'In sequence', 'Replied'];
 function importContacts_(c, lt) {
   const qs = queue_();
@@ -371,7 +376,7 @@ function importContacts_(c, lt) {
 
   const fresh = lt.conVals.map((r, i) => ({ r, i }))
     .filter(o => /^new$/i.test(String(o.r[CON.STATUS - 1]).trim()) && String(o.r[CON.ID - 1]).trim())
-    .sort((a, b) => (Number(a.r[CON.PRIORITY - 1]) || 9) - (Number(b.r[CON.PRIORITY - 1]) || 9) || a.i - b.i);
+    .sort((a, b) => directRank_(a.r) - directRank_(b.r) || (Number(a.r[CON.PRIORITY - 1]) || 9) - (Number(b.r[CON.PRIORITY - 1]) || 9) || a.i - b.i);
   const add = [];
   const load = {}; // active leads per sender, to split new ones evenly
   rows.forEach(r => { if (ACTIVE.indexOf(r[Q.STATUS - 1]) !== -1) { const s = findSender_(c.senders, r[Q.SENDER - 1]); if (s) load[s.first] = (load[s.first] || 0) + 1; } });
@@ -503,7 +508,9 @@ function sendDue_(c, lt, now) {
   if (c.paused) return markLiveDay_(c, today, liveDays);
   if (healthTrip_(c, rows, now)) return markLiveDay_(c, today, liveDays);
 
-  const cands = rows.map((r, i) => ({ r, i, id: r[Q.CID - 1], vertical: r[Q.VERT - 1], score: r[Q.SCORE - 1], area: r[Q.AREA - 1],
+  const direct = {};
+  lt.conVals.forEach(r => { if (directRank_(r) === 0) direct[String(r[CON.ID - 1]).trim()] = true; });
+  const cands = rows.map((r, i) => ({ r, i, id: r[Q.CID - 1], direct: !!direct[String(r[Q.CID - 1]).trim()], vertical: r[Q.VERT - 1], score: r[Q.SCORE - 1], area: r[Q.AREA - 1],
     accountId: r[Q.AID - 1], domain: r[Q.DOMAIN - 1] }))
     .filter(o => o.r[Q.STATUS - 1] === 'Approved' && /^y$/i.test(String(o.r[Q.APPROVED - 1])));
   const sentToday = sentTodayRows.map(r => ({ vertical: r[Q.VERT - 1], accountId: r[Q.AID - 1], domain: r[Q.DOMAIN - 1] }));

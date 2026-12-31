@@ -109,6 +109,12 @@ const qrow = cid => queue().find(r => r[0] === cid);
 const lt = cid => LT.sheets.Contacts.getRange(2, 1, 7, 25).getValues().find(r => r[0] === cid);
 const tick = (mins) => { clock = new RealDate(clock.getTime() + mins * 60000); reset(); run('runEngine()'); };
 
+// ---------- 0. Decision makers first: the right Contacts columns are read ----------
+const person = (o) => { const r = new Array(25).fill(''); r[3] = o.first || ''; r[4] = o.last || ''; r[5] = o.title || ''; r[6] = o.role || ''; r[7] = o.email; ctx.ROW_ = r; return run('directRank_(ROW_)'); };
+assert.equal(person({ last: 'Park', title: 'CEO', role: 'Owner', email: 'lpark@a.example' }), 0);
+assert.equal(person({ first: 'Lee', role: 'Generic inbox', email: 'lee@a.example' }), 1);
+assert.equal(person({ first: 'Lee', last: 'Park', role: 'Owner', email: 'info@a.example' }), 1);
+
 // ---------- 1. Setup ----------
 run('setupSheet(); loadTemplates();');
 setS('Lead Tracker ID', 'LT');

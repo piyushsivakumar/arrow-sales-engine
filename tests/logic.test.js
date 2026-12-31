@@ -121,6 +121,23 @@ t('first-email order balances verticals, one per company and domain per day', ()
   const o2 = L.orderFirsts_(c.map(x => Object.assign({}, x)), [{ vertical: 'V1', accountId: 'Z' }, { vertical: 'V1', accountId: 'Y' }], 2).map(x => x.id);
   assert.deepEqual(o2, [3, 4]);
 });
+t('decision makers go before shared mailboxes', () => {
+  const D = o => L.isDirectContact_(o);
+  assert(D({ first: 'Lee', last: 'Park', title: 'President', role: 'Owner', email: 'lee@a.example' }));
+  assert(D({ last: 'Park', title: 'CEO', role: 'Generic inbox', email: 'lpark@a.example' })); // mislabelled, but a titled person
+  assert(!D({ first: 'Lee', last: 'Park', title: 'President', role: 'Owner', email: 'info@a.example' })); // known name, shared address
+  assert(!D({ first: 'Lee', role: 'Generic inbox', email: 'lee@a.example' })); // person not confirmed
+  assert(!D({ email: 'rentals@a.example', role: 'Generic inbox' })); assert(!D({ first: 'Lee', email: 'info.a@a.example' })); assert(!D({}));
+  assert(D({ first: 'Mail', last: 'Chen', role: 'Owner', email: 'mailchen@a.example' })); // starts with a shared word, is a name
+  const c = [
+    { id: 1, vertical: 'V1', score: 99, area: 'Barrie', accountId: 'A', domain: 'a.example' },
+    { id: 2, vertical: 'V2', score: 10, area: 'Vaughan', accountId: 'B', domain: 'b.example', direct: true },
+    { id: 3, vertical: 'V2', score: 5, area: 'Vaughan', accountId: 'C', domain: 'c.example', direct: true },
+    { id: 4, vertical: 'V3', score: 1, area: 'Vaughan', accountId: 'D', domain: 'd.example' },
+  ];
+  assert.deepEqual(L.orderFirsts_(c, [], 10).map(x => x.id), [2, 3, 1, 4]); // both people first, even with a vertical waiting
+  assert.deepEqual(L.orderFirsts_(c, [], 2).map(x => x.id), [2, 3]);
+});
 t('skip dates', () => { const l = '2026-12-24..2027-01-01, 2027-02-15'; assert(L.isSkipDate_('2026-12-28', l)); assert(L.isSkipDate_('2027-02-15', l)); assert(!L.isSkipDate_('2027-01-04', l)); });
 t('breaker', () => { assert(L.breakerTripped_(10, 3)); assert(!L.breakerTripped_(40, 1)); assert(L.breakerTripped_(40, 2)); assert(!L.breakerTripped_(10, 1)); });
 
