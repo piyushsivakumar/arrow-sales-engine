@@ -264,9 +264,27 @@ function isSkipDate_(ymd, list) {
 }
 
 /**
- * Order first emails for today. Balances the three verticals (the one with fewest sends today goes next),
+ * True when a contact is a named person at their own address (a decision maker), false for a shared mailbox (info@, rentals@).
+ * o: {first, last, title, role, email}. A shared address is never direct, even when we know a name to greet.
+ */
+const SHARED_MAILBOX = ('info|information|hello|hi|contact|contactus|admin|administration|office|headoffice|reception|frontdesk|support|service|services|' +
+  'customerservice|clientservices|care|help|sales|marketing|media|mediarelations|press|inquiries|enquiries|inquiry|mail|email|team|' +
+  'rent|rentals|rental|leasing|lease|bookings?|reservations?|guests?|guestservices|concierge|host|hosting|stay|stays|' +
+  'manage|manager|management|propertymanager|propman|pm|ops|operations|accounts|accounting|billing|careers|jobs|hr|privacy|noreply|no-reply').split('|');
+const SHARED_MAILBOX_RE = new RegExp('^(' + SHARED_MAILBOX.join('|') + ')([._-].*|\\d*)$', 'i');
+function isDirectContact_(o) {
+  const local = String((o && o.email) || '').trim().split('@')[0];
+  if (!local || SHARED_MAILBOX_RE.test(local)) return false;
+  const v = k => String(o[k] || '').trim();
+  if (!v('first') && !v('last')) return false;
+  return !/generic|inbox/i.test(v('role')) || !!v('title'); // marked as an inbox: only direct if we also know the person's title
+}
+
+/**
+ * Order first emails for today. Decision makers go before shared mailboxes when decisionMakersFirst is on in the brand config.
+ * Within each group: balances the three verticals (the one with fewest sends today goes next),
  * then higher account score, then denser area. Never two emails to the same account or domain in a day.
- * cands: [{id, vertical, score, area, accountId, domain}]; sentToday: [{vertical, accountId, domain}]
+ * cands: [{id, vertical, score, area, accountId, domain, direct}]; sentToday: [{vertical, accountId, domain}]
  */
 function orderFirsts_(cands, sentToday, limit) {
   const perV = {}; const usedAcc = {}; const usedDom = {};
@@ -281,8 +299,10 @@ function orderFirsts_(cands, sentToday, limit) {
   const pool = cands.slice().sort(CFG_.sendOrder === 'area' ? (a, b) => byArea(a, b) || byScore(a, b) : (a, b) => byScore(a, b) || byArea(a, b));
   const out = [], taken = new Set();
   while (out.length < limit) {
-    const ok = pool.filter(c => !taken.has(c) && !(c.accountId && usedAcc[c.accountId]) && !(c.domain && usedDom[c.domain]));
-    if (!ok.length) break;
+    const open = pool.filter(c => !taken.has(c) && !(c.accountId && usedAcc[c.accountId]) && !(c.domain && usedDom[c.domain]));
+    if (!open.length) break;
+    const people = CFG_.decisionMakersFirst ? open.filter(c => c.direct) : [];
+    const ok = people.length ? people : open;
     const vs = Array.from(new Set(ok.map(c => c.vertical))).sort((a, b) => (perV[a] || 0) - (perV[b] || 0) || (a < b ? -1 : 1));
     const pick = ok.find(c => c.vertical === vs[0]);
     taken.add(pick); out.push(pick);
@@ -317,6 +337,17 @@ function findSender_(senders, key) {
   if (!k) return null;
   return senders.find(s => s.first.toLowerCase() === k || s.name.toLowerCase() === k || s.email === k ||
     s.email.split('@')[0] === k) || null;
+}
+/** Phone for a sender. phones = { 'piyush': '437-...', 'kiran': '705-...' }; "Kiran" also matches the alias kiran@. */
+function senderPhone_(phones, s) {
+  const key = Object.keys(phones || {}).find(k => findSender_([s], k));
+  return key ? phones[key] : '';
+}
+/** The signature and legal lines under every email. Phone and contact email are left out when blank. */
+function footerText_(c, s, company) {
+  const reach = [senderPhone_(c.senderPhones, s), c.contactEmail].filter(Boolean).join(' | ');
+  return '--\n' + s.name + '\n' + company + ' | ' + c.website + '\n' + (reach ? reach + '\n' : '') + (c.address || '[mailing address]') +
+    '\nIf you would rather not hear from me, just reply and say so.';
 }
 /** "Downtown Toronto=Piyush; Muskoka=Kiran" -> { 'downtown toronto': 'Piyush', ... } */
 function parseAreaOwners_(text) {
@@ -497,11 +528,11 @@ function callOutcomeEffect_(outcome) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  parseSenders_, findSender_, pickSender_, parseAreaOwners_, senderForAccount_,
+  parseSenders_, findSender_, pickSender_, parseAreaOwners_, senderForAccount_, senderPhone_, footerText_,
   verticalKey_, areaPhrase_, areaRank_, caslProblem_, isSuppressed_, lineScore_, tidyLine_, fillTokens_,
   clause_, sentence_, greetingTokens_, tidySubject_,
   pickTemplate_, wordCount_, linkCount_, emailProblems_, classifyReply_, classifyBounce_, dailyCap_,
-  pacedAllowance_, followupCap_, dayPlan_, addBusinessDays_, isSendDay_, isSkipDate_, orderFirsts_, breakerTripped_,
+  pacedAllowance_, followupCap_, dayPlan_, addBusinessDays_, isSendDay_, isSkipDate_, isDirectContact_, orderFirsts_, breakerTripped_,
   normPhone_, isTollFree_, lineTypeFrom_, classifyText_, smsSegments_, plainText_, textProblems_, pickTextTemplate_,
   isPhoneSuppressed_, nextTouch_, callOutcomeEffect_, CALL_OUTCOMES, CALL_RETRY_OUTCOMES,
 };

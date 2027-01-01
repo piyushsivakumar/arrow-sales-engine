@@ -121,6 +121,23 @@ t('first-email order balances verticals, one per company and domain per day', ()
   const o2 = L.orderFirsts_(c.map(x => Object.assign({}, x)), [{ vertical: 'V1', accountId: 'Z' }, { vertical: 'V1', accountId: 'Y' }], 2).map(x => x.id);
   assert.deepEqual(o2, [3, 4]);
 });
+t('decision makers go before shared mailboxes', () => {
+  const D = o => L.isDirectContact_(o);
+  assert(D({ first: 'Lee', last: 'Park', title: 'President', role: 'Owner', email: 'lee@a.example' }));
+  assert(D({ last: 'Park', title: 'CEO', role: 'Generic inbox', email: 'lpark@a.example' })); // mislabelled, but a titled person
+  assert(!D({ first: 'Lee', last: 'Park', title: 'President', role: 'Owner', email: 'info@a.example' })); // known name, shared address
+  assert(!D({ first: 'Lee', role: 'Generic inbox', email: 'lee@a.example' })); // person not confirmed
+  assert(!D({ email: 'rentals@a.example', role: 'Generic inbox' })); assert(!D({ first: 'Lee', email: 'info.a@a.example' })); assert(!D({}));
+  assert(D({ first: 'Mail', last: 'Chen', role: 'Owner', email: 'mailchen@a.example' })); // starts with a shared word, is a name
+  const c = [
+    { id: 1, vertical: 'V1', score: 99, area: 'Barrie', accountId: 'A', domain: 'a.example' },
+    { id: 2, vertical: 'V2', score: 10, area: 'Vaughan', accountId: 'B', domain: 'b.example', direct: true },
+    { id: 3, vertical: 'V2', score: 5, area: 'Vaughan', accountId: 'C', domain: 'c.example', direct: true },
+    { id: 4, vertical: 'V3', score: 1, area: 'Vaughan', accountId: 'D', domain: 'd.example' },
+  ];
+  assert.deepEqual(L.orderFirsts_(c, [], 10).map(x => x.id), [2, 3, 1, 4]); // both people first, even with a vertical waiting
+  assert.deepEqual(L.orderFirsts_(c, [], 2).map(x => x.id), [2, 3]);
+});
 t('skip dates', () => { const l = '2026-12-24..2027-01-01, 2027-02-15'; assert(L.isSkipDate_('2026-12-28', l)); assert(L.isSkipDate_('2027-02-15', l)); assert(!L.isSkipDate_('2027-01-04', l)); });
 t('breaker', () => { assert(L.breakerTripped_(10, 3)); assert(!L.breakerTripped_(40, 1)); assert(L.breakerTripped_(40, 2)); assert(!L.breakerTripped_(10, 1)); });
 
@@ -157,6 +174,17 @@ t('tokens with defaults, greetings and subjects', () => {
   assert.equal(L.tidySubject_(L.fillTokens_('{name_prefix|}{subject_hook}', Object.assign(n, { subject_hook: 'a spot on your suppliers list' }))), 'Dana, a spot on your suppliers list');
   assert.equal(L.tidySubject_(L.fillTokens_('{name_prefix|}{subject_hook}', Object.assign(g, { subject_hook: 'month-end move-outs at Elmpark.' }))), 'Month-end move-outs at Elmpark');
   assert.equal(L.clause_(' cleans turnovers. '), 'cleans turnovers');
+});
+t('footer: each sender shows their own phone, plus the contact email', () => {
+  const ss = L.parseSenders_('Piyush Sivakumar <piyush@x.com>; Kirandeep Manimaran <kiran@x.com>');
+  const c = { website: 'arrowjanitorservice.com', address: '1 Example St', contactEmail: 'info@arrowjanitorservice.com',
+    senderPhones: L.parseAreaOwners_('Piyush=416-555-0101; Kiran=705-555-0102') };
+  const [p, k] = ss.map(s => L.footerText_(c, s, 'Arrow Janitor Service'));
+  assert(p.includes('416-555-0101 | info@arrowjanitorservice.com') && !p.includes('705-555'));
+  assert(k.includes('705-555-0102 | info@arrowjanitorservice.com') && !k.includes('416-555'));
+  [p, k].forEach(f => assert.deepEqual(L.emailProblems_('Hi', 'Short body.', f, {}), [], 'still one link'));
+  const none = L.footerText_({ website: 'x.com', address: '1 Example St' }, ss[0], 'Arrow Janitor Service');
+  assert.equal(none.split('\n').length, 5, 'no empty line when phone and email are blank');
 });
 t('senders: parse, find, pick', () => {
   const ss = L.parseSenders_('Piyush Sivakumar <Piyush@getarrowjanitorservice.com>; Kiran <kiran@getarrowjanitorservice.com>');

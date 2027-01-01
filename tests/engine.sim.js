@@ -109,6 +109,12 @@ const qrow = cid => queue().find(r => r[0] === cid);
 const lt = cid => LT.sheets.Contacts.getRange(2, 1, 7, 25).getValues().find(r => r[0] === cid);
 const tick = (mins) => { clock = new RealDate(clock.getTime() + mins * 60000); reset(); run('runEngine()'); };
 
+// ---------- 0. Decision makers first: the right Contacts columns are read ----------
+const person = (o) => { const r = new Array(25).fill(''); r[3] = o.first || ''; r[4] = o.last || ''; r[5] = o.title || ''; r[6] = o.role || ''; r[7] = o.email; ctx.ROW_ = r; return run('directRank_(ROW_)'); };
+assert.equal(person({ last: 'Park', title: 'CEO', role: 'Owner', email: 'lpark@a.example' }), 0);
+assert.equal(person({ first: 'Lee', role: 'Generic inbox', email: 'lee@a.example' }), 1);
+assert.equal(person({ first: 'Lee', last: 'Park', role: 'Owner', email: 'info@a.example' }), 1);
+
 // ---------- 1. Setup ----------
 run('setupSheet(); loadTemplates();');
 setS('Lead Tracker ID', 'LT');
@@ -159,7 +165,7 @@ approve('CON-1'); approve('CON-4');
 for (let k = 0; k < 48 && sent.filter(m => !/TEST/.test(m.subject)).length < 2; k++) tick(5);
 const live = sent.filter(m => !/TEST/.test(m.subject));
 assert.equal(live.length, 2); assert.deepEqual(live.map(m => m.to).sort(), ['info@brook.ca', 'sara@fullhome.ca']);
-assert(live.every(m => /Arrow Janitor Service \| arrowjanitorservice.com\n100 King St W/.test(m.body) && /rather not hear from me/.test(m.body)));
+assert(live.every(m => /Arrow Janitor Service \| arrowjanitorservice.com\n[\d-]{12} \| info@arrowjanitorservice.com\n100 King St W/.test(m.body) && /rather not hear from me/.test(m.body)));
 assert.equal(lt('CON-1')[17], 'In sequence'); assert.equal(lt('CON-1')[18], 1);
 assert.equal(LT.sheets.Accounts.getRange(2, 24).getValue(), 'Contacted');
 assert.match(LT.sheets.Accounts.getRange(2, 26).getValue(), /Call business line/);
@@ -171,6 +177,8 @@ live.forEach(m => { const who = qrow(m.to === 'sara@fullhome.ca' ? 'CON-1' : 'CO
   const alias = { Piyush: 'piyush', Kirandeep: 'kiran' }[who];
   assert.equal(m.from, alias + '@getarrowjanitorservice.com'); assert.match(m.body, new RegExp('--\n' + who)); });
 assert.match(live.find(m => m.to === 'info@brook.ca').body, /--\nKirandeep Manimaran\n/, 'signed with the full name from Senders');
+assert.match(live.find(m => m.to === 'info@brook.ca').body, /\n705-970-4624 \| /, 'Kiran\'s emails show his phone');
+assert.match(live.find(m => m.to === 'sara@fullhome.ca').body, /\n437-986-3948 \| /, 'Piyush\'s emails show his phone');
 
 // ---------- 5. Reply from Brook stops that sequence; unsubscribe flow ----------
 const brook = live.find(m => m.to === 'info@brook.ca');

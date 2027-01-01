@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.8.0 (separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.10.0 (sender phone and contact email in the footer; decision makers before shared mailboxes; separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
@@ -39,7 +39,7 @@ const TPL_HEADER = ['Template ID', 'Vertical', 'Email #', 'Subject', 'Body', 'Ac
 
 // Lead Tracker columns (1-based). Accounts R and W are formulas: never written.
 const ACC = { ID: 1, NAME: 2, DOMAIN: 3, CITIES: 6, HOOK: 17, SCORE: 23, STATUS: 24, OWNER: 25, NEXT: 26, NEXT_DATE: 27, VERT: 29, AREA: 30 };
-const CON = { ID: 1, AID: 2, FIRST: 4, LAST: 5, TITLE: 6, EMAIL: 8, BASIS: 9, SRC: 10, CHECK: 12, LINE: 15,
+const CON = { ID: 1, AID: 2, FIRST: 4, SURNAME: 5, TITLE: 6, ROLE: 7, EMAIL: 8, BASIS: 9, SRC: 10, CHECK: 12, LINE: 15,
   PRIORITY: 17, STATUS: 18, SENT: 19, LAST: 20, NEXT: 21, TPL: 22, NOTE: 23, WIDTH: 25 };
 
 // Generic starting values for the "Outreach Settings" tab. config/brand.js (BRAND.settings) overrides value and/or note.
@@ -49,6 +49,8 @@ const BASE_SETTINGS = [
   ['New leads go to', 'Alternate', 'Only when the account has no Owner and its Area is not in Area owners. Alternate = split evenly; or one first name. The Owner on the account (Accounts column Y) always wins. You can change the Sender column on any Queue row before it is approved. Follow-ups always come from the same person as email 1.'],
   ['Sending domain', '', 'The warmed lookalike domain this mailbox is on. Sending refuses to start if blank or if this mailbox is on the main business domain.'],
   ['Website', '', 'The one link in each email (in the footer).'],
+  ['Sender phones', '', 'Phone shown in the footer under each sender\'s name, as First name=number; separated by ;. A sender not listed shows no phone.'],
+  ['Contact email', '', 'General email address shown in the footer. Blank = left out.'],
   ['Mailing address', '', 'CASL: a real mailing address for the business. Required; nothing sends while blank.'],
   ['Lead Tracker ID', '', 'Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.'],
   ['Test mode', 'Yes', 'Yes = every email goes to this mailbox instead of the contact. Set No to go live.'],
@@ -235,6 +237,8 @@ function cfg_() {
   const c = {
     senderName: String(m['Sender name'] || BRAND.defaultSenderName).trim(),
     senders: parseSenders_(m['Senders']),
+    senderPhones: parseAreaOwners_(m['Sender phones'] || ((BRAND.settings || {})['Sender phones'] || [])[0]),
+    contactEmail: String(m['Contact email'] || ((BRAND.settings || {})['Contact email'] || [])[0] || '').trim(),
     senderRule: String(m['New leads go to'] || 'Alternate').trim(),
     areaOwners: parseAreaOwners_(m['Area owners']),
     domain: String(m['Sending domain'] || '').trim().toLowerCase().replace(/^@/, ''),
@@ -292,10 +296,7 @@ function senderProblem_(c, s) {
   try { aliases = GmailApp.getAliases().map(a => String(a).toLowerCase()); } catch (e) { return ''; }
   return aliases.indexOf(s.email) === -1 ? s.email + ' is not set up as "Send mail as" in this mailbox\'s Gmail settings' : '';
 }
-function footer_(c, s) {
-  return '--\n' + (s ? s.name : c.senderName) + '\n' + BRAND.company + ' | ' + c.website + '\n' + (c.address || '[mailing address]') +
-    '\nIf you would rather not hear from me, just reply and say so.';
-}
+function footer_(c, s) { return footerText_(c, s || { name: c.senderName, first: c.senderName.split(/\s+/)[0], email: '' }, BRAND.company); }
 
 // ===================== LEAD TRACKER =====================
 function openLT_(c) {
@@ -358,6 +359,11 @@ function firstEmptyRow_(sh, col) {
 }
 
 // ===================== IMPORT =====================
+/** 0 for a decision maker's own address, 1 for a shared mailbox. All 0 when the brand config has decisionMakersFirst off. */
+function directRank_(r) {
+  if (!BRAND.decisionMakersFirst) return 0;
+  return isDirectContact_({ first: r[CON.FIRST - 1], last: r[CON.SURNAME - 1], title: r[CON.TITLE - 1], role: r[CON.ROLE - 1], email: r[CON.EMAIL - 1] }) ? 0 : 1;
+}
 const ACTIVE = ['Needs approval', 'Approved', 'Held', 'In sequence', 'Replied'];
 function importContacts_(c, lt) {
   const qs = queue_();
@@ -371,7 +377,7 @@ function importContacts_(c, lt) {
 
   const fresh = lt.conVals.map((r, i) => ({ r, i }))
     .filter(o => /^new$/i.test(String(o.r[CON.STATUS - 1]).trim()) && String(o.r[CON.ID - 1]).trim())
-    .sort((a, b) => (Number(a.r[CON.PRIORITY - 1]) || 9) - (Number(b.r[CON.PRIORITY - 1]) || 9) || a.i - b.i);
+    .sort((a, b) => directRank_(a.r) - directRank_(b.r) || (Number(a.r[CON.PRIORITY - 1]) || 9) - (Number(b.r[CON.PRIORITY - 1]) || 9) || a.i - b.i);
   const add = [];
   const load = {}; // active leads per sender, to split new ones evenly
   rows.forEach(r => { if (ACTIVE.indexOf(r[Q.STATUS - 1]) !== -1) { const s = findSender_(c.senders, r[Q.SENDER - 1]); if (s) load[s.first] = (load[s.first] || 0) + 1; } });
@@ -503,7 +509,9 @@ function sendDue_(c, lt, now) {
   if (c.paused) return markLiveDay_(c, today, liveDays);
   if (healthTrip_(c, rows, now)) return markLiveDay_(c, today, liveDays);
 
-  const cands = rows.map((r, i) => ({ r, i, id: r[Q.CID - 1], vertical: r[Q.VERT - 1], score: r[Q.SCORE - 1], area: r[Q.AREA - 1],
+  const direct = {};
+  lt.conVals.forEach(r => { if (directRank_(r) === 0) direct[String(r[CON.ID - 1]).trim()] = true; });
+  const cands = rows.map((r, i) => ({ r, i, id: r[Q.CID - 1], direct: !!direct[String(r[Q.CID - 1]).trim()], vertical: r[Q.VERT - 1], score: r[Q.SCORE - 1], area: r[Q.AREA - 1],
     accountId: r[Q.AID - 1], domain: r[Q.DOMAIN - 1] }))
     .filter(o => o.r[Q.STATUS - 1] === 'Approved' && /^y$/i.test(String(o.r[Q.APPROVED - 1])));
   const sentToday = sentTodayRows.map(r => ({ vertical: r[Q.VERT - 1], accountId: r[Q.AID - 1], domain: r[Q.DOMAIN - 1] }));

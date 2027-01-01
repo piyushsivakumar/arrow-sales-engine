@@ -25,6 +25,9 @@ const BRAND = {
       'Who meets leads in each Area (Lead Tracker Accounts column AD). Used when the account has no Owner (Accounts column Y). Piyush: downtown, by transit. Kiran: Barrie, has a car.'],
     'Sending domain': [undefined, 'The warmed lookalike domain this mailbox is on (e.g. getarrowjanitorservice.com). Sending refuses to start if blank or if this mailbox is on arrowjanitorservice.com.'],
     'Website': ['arrowjanitorservice.com', undefined],
+    // Piyush 2027-01-01: each sender's own number, plus the info@ address, in the signature.
+    'Sender phones': ['Piyush=437-986-3948; Kiran=705-970-4624', undefined],
+    'Contact email': ['info@arrowjanitorservice.com', undefined],
     'Mailing address': [undefined, 'CASL: a real mailing address for Arrow Janitor Service. Required; nothing sends while blank.'],
     'Skip dates': ['2026-12-24..2027-01-01, 2027-02-15, 2027-04-02, 2027-05-24', undefined],
     'Send window start': [undefined, 'Toronto time.'],
@@ -56,6 +59,10 @@ const BRAND = {
     ['simcoe|innisfil|barrie|orillia', 'the Lake Simcoe area'],
   ],
   defaultAreaPhrase: 'the GTA',
+
+  // Decision makers first (Piyush 2026-12-26): no shared mailbox (info@) gets a first email while an approved
+  // decision maker email can still go that day. sendOrder below then decides the order inside each group.
+  decisionMakersFirst: true,
 
   // Send order (Piyush 2026-12-18): Barrie first, then cottage country near Barrie, then downtown Toronto,
   // then the wider GTA. 'area' = area decides first, score breaks ties. 'score' = score first, area breaks ties.

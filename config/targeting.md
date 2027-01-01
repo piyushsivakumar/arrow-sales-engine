@@ -29,6 +29,9 @@ Reserve vertical: builders and post-construction. Not now: small business and cl
 
 Outside these areas: do not source or contact for now.
 
+**Decision makers first (Piyush 2026-12-26):** first emails go to named decision makers before any shared mailbox
+(info@, rentals@). At each company the decision maker is contacted first too. The area order below applies inside each group.
+
 **Email send order (Piyush 2026-12-18):** Barrie / Lake Simcoe first, then cottage country near Barrie
 (Blue Mountains/Collingwood, Muskoka), then downtown Toronto, then the wider GTA. Within an area, higher scores go first.
 This matches the website and marketing order he set on 2026-12-14. Lead sourcing effort (table above) is unchanged.
