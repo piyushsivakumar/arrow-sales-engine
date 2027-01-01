@@ -338,6 +338,17 @@ function findSender_(senders, key) {
   return senders.find(s => s.first.toLowerCase() === k || s.name.toLowerCase() === k || s.email === k ||
     s.email.split('@')[0] === k) || null;
 }
+/** Phone for a sender. phones = { 'piyush': '437-...', 'kiran': '705-...' }; "Kiran" also matches the alias kiran@. */
+function senderPhone_(phones, s) {
+  const key = Object.keys(phones || {}).find(k => findSender_([s], k));
+  return key ? phones[key] : '';
+}
+/** The signature and legal lines under every email. Phone and contact email are left out when blank. */
+function footerText_(c, s, company) {
+  const reach = [senderPhone_(c.senderPhones, s), c.contactEmail].filter(Boolean).join(' | ');
+  return '--\n' + s.name + '\n' + company + ' | ' + c.website + '\n' + (reach ? reach + '\n' : '') + (c.address || '[mailing address]') +
+    '\nIf you would rather not hear from me, just reply and say so.';
+}
 /** "Downtown Toronto=Piyush; Muskoka=Kiran" -> { 'downtown toronto': 'Piyush', ... } */
 function parseAreaOwners_(text) {
   const m = {};
@@ -517,7 +528,7 @@ function callOutcomeEffect_(outcome) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  parseSenders_, findSender_, pickSender_, parseAreaOwners_, senderForAccount_,
+  parseSenders_, findSender_, pickSender_, parseAreaOwners_, senderForAccount_, senderPhone_, footerText_,
   verticalKey_, areaPhrase_, areaRank_, caslProblem_, isSuppressed_, lineScore_, tidyLine_, fillTokens_,
   clause_, sentence_, greetingTokens_, tidySubject_,
   pickTemplate_, wordCount_, linkCount_, emailProblems_, classifyReply_, classifyBounce_, dailyCap_,

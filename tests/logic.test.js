@@ -175,6 +175,17 @@ t('tokens with defaults, greetings and subjects', () => {
   assert.equal(L.tidySubject_(L.fillTokens_('{name_prefix|}{subject_hook}', Object.assign(g, { subject_hook: 'month-end move-outs at Elmpark.' }))), 'Month-end move-outs at Elmpark');
   assert.equal(L.clause_(' cleans turnovers. '), 'cleans turnovers');
 });
+t('footer: each sender shows their own phone, plus the contact email', () => {
+  const ss = L.parseSenders_('Piyush Sivakumar <piyush@x.com>; Kirandeep Manimaran <kiran@x.com>');
+  const c = { website: 'arrowjanitorservice.com', address: '1 Example St', contactEmail: 'info@arrowjanitorservice.com',
+    senderPhones: L.parseAreaOwners_('Piyush=416-555-0101; Kiran=705-555-0102') };
+  const [p, k] = ss.map(s => L.footerText_(c, s, 'Arrow Janitor Service'));
+  assert(p.includes('416-555-0101 | info@arrowjanitorservice.com') && !p.includes('705-555'));
+  assert(k.includes('705-555-0102 | info@arrowjanitorservice.com') && !k.includes('416-555'));
+  [p, k].forEach(f => assert.deepEqual(L.emailProblems_('Hi', 'Short body.', f, {}), [], 'still one link'));
+  const none = L.footerText_({ website: 'x.com', address: '1 Example St' }, ss[0], 'Arrow Janitor Service');
+  assert.equal(none.split('\n').length, 5, 'no empty line when phone and email are blank');
+});
 t('senders: parse, find, pick', () => {
   const ss = L.parseSenders_('Piyush Sivakumar <Piyush@getarrowjanitorservice.com>; Kiran <kiran@getarrowjanitorservice.com>');
   assert.deepEqual(ss.map(x => [x.first, x.email]), [['Piyush', 'piyush@getarrowjanitorservice.com'], ['Kiran', 'kiran@getarrowjanitorservice.com']]);

@@ -1,5 +1,5 @@
 /**
- * Outreach Engine: Engine.js (Google Apps Script), v1.9.0 (decision makers before shared mailboxes; separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
+ * Outreach Engine: Engine.js (Google Apps Script), v1.10.0 (sender phone and contact email in the footer; decision makers before shared mailboxes; separate follow-up quota; area-first send order; Texts menu for SMS and calls in Texts.js)
  * Repurposed from Piyush's Outreach Engine (Job Search HQ version) for B2B cold email.
  * Business-specific values come from config/brand.js (BRAND) and config/templates.js (DEFAULT_TEMPLATES).
  *
@@ -49,6 +49,8 @@ const BASE_SETTINGS = [
   ['New leads go to', 'Alternate', 'Only when the account has no Owner and its Area is not in Area owners. Alternate = split evenly; or one first name. The Owner on the account (Accounts column Y) always wins. You can change the Sender column on any Queue row before it is approved. Follow-ups always come from the same person as email 1.'],
   ['Sending domain', '', 'The warmed lookalike domain this mailbox is on. Sending refuses to start if blank or if this mailbox is on the main business domain.'],
   ['Website', '', 'The one link in each email (in the footer).'],
+  ['Sender phones', '', 'Phone shown in the footer under each sender\'s name, as First name=number; separated by ;. A sender not listed shows no phone.'],
+  ['Contact email', '', 'General email address shown in the footer. Blank = left out.'],
   ['Mailing address', '', 'CASL: a real mailing address for the business. Required; nothing sends while blank.'],
   ['Lead Tracker ID', '', 'Blank = this spreadsheet (the engine lives inside the Lead Tracker). Only fill if the engine runs from a separate sheet.'],
   ['Test mode', 'Yes', 'Yes = every email goes to this mailbox instead of the contact. Set No to go live.'],
@@ -235,6 +237,8 @@ function cfg_() {
   const c = {
     senderName: String(m['Sender name'] || BRAND.defaultSenderName).trim(),
     senders: parseSenders_(m['Senders']),
+    senderPhones: parseAreaOwners_(m['Sender phones'] || ((BRAND.settings || {})['Sender phones'] || [])[0]),
+    contactEmail: String(m['Contact email'] || ((BRAND.settings || {})['Contact email'] || [])[0] || '').trim(),
     senderRule: String(m['New leads go to'] || 'Alternate').trim(),
     areaOwners: parseAreaOwners_(m['Area owners']),
     domain: String(m['Sending domain'] || '').trim().toLowerCase().replace(/^@/, ''),
@@ -292,10 +296,7 @@ function senderProblem_(c, s) {
   try { aliases = GmailApp.getAliases().map(a => String(a).toLowerCase()); } catch (e) { return ''; }
   return aliases.indexOf(s.email) === -1 ? s.email + ' is not set up as "Send mail as" in this mailbox\'s Gmail settings' : '';
 }
-function footer_(c, s) {
-  return '--\n' + (s ? s.name : c.senderName) + '\n' + BRAND.company + ' | ' + c.website + '\n' + (c.address || '[mailing address]') +
-    '\nIf you would rather not hear from me, just reply and say so.';
-}
+function footer_(c, s) { return footerText_(c, s || { name: c.senderName, first: c.senderName.split(/\s+/)[0], email: '' }, BRAND.company); }
 
 // ===================== LEAD TRACKER =====================
 function openLT_(c) {
